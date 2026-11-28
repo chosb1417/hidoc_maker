@@ -5,7 +5,8 @@ build_hwp(doc, items, path) 로 호출. 한글이 설치된 PC에서만 동작.
 
 import win32com.client as win32
 
-from .money import eul_reul, in_unit, payment_lines, split_amount, won_to_korean
+from ..korean import eul_reul
+from .money import in_unit, payment_lines, split_amount, won_to_korean
 
 FONT = "맑은 고딕"
 BASE_PT = 12  # 기본 글자 크기 (16px = 12pt)

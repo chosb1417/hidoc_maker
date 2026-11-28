@@ -1,95 +1,73 @@
-"""첫 화면의 '설정' 탭: 파일 경로(입출력), 견적서 읽기·Claude, 환경 점검
+"""첫 화면의 '설정' 탭: 공통 파일 경로, 문서별 설정 칸, Claude Code, 환경 점검
 
 여기서 바꾼 값은 바로 settings.json 에 저장되고, 문서 작성 화면을 열 때 반영됨.
+문서만의 설정(품의서의 견적서 폴더·읽기 방식 등)은 각 문서 폴더의 설정 칸(documents.py 의 settings_panel)이 맡음.
 회사 이름·지급방식 기본값·붙임 종류 같은 값은 화면에 두지 않고 기본값을 씀(settings.py 의 DEFAULTS).
 """
 
 import threading
-import tkinter as tk
-from tkinter import ttk, messagebox, filedialog
+from tkinter import ttk, messagebox
 
-from .environment import run_checks
-from .purchase_request.quote_reader import READ_MODES, SHOWN_READ_MODES
-from .settings import get_setting, update_settings
+from . import claude_code
+from .documents import DOCUMENTS
+from .environment import CHECKS, run_checks
+from .settings import get_setting
+from .widgets import setting_path_row
 
 LABEL_WIDTH = 22
 OK_COLOR = "#15803d"  # 초록
 WARN_COLOR = "#b45309"  # 주황
 
-# (설정 키, 이름, 설명)
-PATH_SETTINGS = [
-    ("save_dir", "저장 경로 (출력)", "이 폴더 안에 hidoc_output\\문서 종류(품의서 등)\\기업명\\날짜 폴더를 만들어 문서와 붙임 파일을 저장"),
-    ("quote_dir", "견적서 폴더 (입력)", "견적서 불러오기 창이 처음 열릴 폴더"),
-    ("attach_dir", "붙임 파일 폴더 (입력)", "붙임 파일 선택 창이 처음 열릴 폴더"),
-]
-
 
 class SettingsView(ttk.Frame):
     def __init__(self, master):
         super().__init__(master, padding=12)
-        self.path_vars = {}
         self.env_rows = {}
+        self.panels = []  # 문서별 설정 칸
         self.checking = False
-        self._build_paths()
-        self._build_quote()
+        self._build_common()
+        self._build_documents()
+        self._build_claude_code()
         self._build_env()
 
-    # ------------------------------------------------ 파일 경로
-    def _build_paths(self):
-        frm = ttk.LabelFrame(self, text=" 파일 경로 ", padding=10)
+    # ------------------------------------------------ 공통 파일 경로
+    def _build_common(self):
+        frm = ttk.LabelFrame(self, text=" 파일 경로 (공통) ", padding=10)
         frm.pack(fill="x", pady=(0, 8))
-        for i, (key, label, desc) in enumerate(PATH_SETTINGS):
-            var = tk.StringVar()
-            self.path_vars[key] = var
-            ttk.Label(frm, text=label, width=LABEL_WIDTH).grid(row=i * 2, column=0, sticky="w", pady=(4, 0))
-            entry = ttk.Entry(frm, textvariable=var)
-            entry.grid(row=i * 2, column=1, sticky="ew", pady=(4, 0))
-            entry.bind("<FocusOut>", lambda _e, k=key: self._save_path(k))
-            entry.bind("<Return>", lambda _e, k=key: self._save_path(k))
-            ttk.Button(frm, text="찾아보기…", command=lambda k=key: self._browse(k)).grid(
-                row=i * 2, column=2, padx=(6, 0), pady=(4, 0))
-            ttk.Label(frm, text=desc, foreground="gray").grid(row=i * 2 + 1, column=1, sticky="w")
+        self.save_dir_var = setting_path_row(
+            frm, 0, "save_dir", "저장 경로 (출력)",
+            "이 폴더 안에 hidoc_output\\문서 종류(품의서 등) 폴더를 만들어 문서와 붙임 파일을 저장", LABEL_WIDTH)
         frm.columnconfigure(1, weight=1)
 
-    def _browse(self, key):
-        path = filedialog.askdirectory(title="폴더 선택", initialdir=self.path_vars[key].get(), parent=self)
-        if path:
-            self.path_vars[key].set(path)
-            self._save_path(key)
+    # ------------------------------------------------ 문서별 설정
+    def _build_documents(self):
+        for doc in DOCUMENTS:
+            if doc.settings_panel is None:
+                continue
+            frm = ttk.LabelFrame(self, text=f" {doc.name} ", padding=10)
+            frm.pack(fill="x", pady=(0, 8))
+            panel = doc.settings_panel(frm, LABEL_WIDTH)
+            panel.pack(fill="x")
+            self.panels.append(panel)
 
-    def _save_path(self, key):
-        update_settings(**{key: self.path_vars[key].get().strip()})
-        self.path_vars[key].set(get_setting(key))  # 비우면 기본 폴더로 돌아감
-
-    # ------------------------------------------------ 견적서 읽기·Claude
-    def _build_quote(self):
-        frm = ttk.LabelFrame(self, text=" 견적서 읽기·Claude ", padding=10)
+    # ------------------------------------------------ Claude Code
+    def _build_claude_code(self):
+        frm = ttk.LabelFrame(self, text=" Claude Code ", padding=10)
         frm.pack(fill="x", pady=(0, 8))
-
-        ttk.Label(frm, text="기본 읽기 방식", width=LABEL_WIDTH).grid(row=0, column=0, sticky="w", pady=3)
-        self.mode_var = tk.StringVar()
-        mode = ttk.Combobox(frm, textvariable=self.mode_var, values=SHOWN_READ_MODES, width=20, state="readonly")
-        mode.grid(row=0, column=1, sticky="w", pady=3)
-        mode.bind("<<ComboboxSelected>>", lambda _e: update_settings(read_mode=READ_MODES[self.mode_var.get()]))
-        ttk.Label(frm, text="로컬: 무료, 외부 전송 없음 / Claude Code: 각자 Claude 구독(Team) 사용",
-                  foreground="gray").grid(row=1, column=1, columnspan=3, sticky="w")
-        # Claude API 키 칸은 숨김 (settings.json 의 anthropic_api_key 로 직접 넣을 수 있음)
-
-        ttk.Label(frm, text="Claude Code", width=LABEL_WIDTH).grid(row=3, column=0, sticky="w", pady=3)
+        ttk.Label(frm, text="상태", width=LABEL_WIDTH).grid(row=0, column=0, sticky="w", pady=3)
         self.cc_lbl = ttk.Label(frm, text="확인 중…")
-        self.cc_lbl.grid(row=3, column=1, sticky="w", pady=3)
+        self.cc_lbl.grid(row=0, column=1, sticky="w", pady=3)
         cc = ttk.Frame(frm)
-        cc.grid(row=3, column=2, sticky="w", pady=3)
-        ttk.Button(cc, text="설치", command=lambda: self._run_step("start_claude_code_install")).pack(side="left")
-        ttk.Button(cc, text="로그인", command=lambda: self._run_step("start_claude_code_login")).pack(
+        cc.grid(row=0, column=2, sticky="w", pady=3)
+        ttk.Button(cc, text="설치", command=lambda: self._run_step(claude_code.start_install)).pack(side="left")
+        ttk.Button(cc, text="로그인", command=lambda: self._run_step(claude_code.start_login)).pack(
             side="left", padx=(4, 0))
         frm.columnconfigure(1, weight=1)
 
     def _run_step(self, starter):
         """Claude Code 설치·로그인 창을 띄우고, 창이 닫히면 환경을 다시 점검"""
-        from .purchase_request import quote_reader
         try:
-            proc = getattr(quote_reader, starter)()
+            proc = starter()
         except Exception as e:
             messagebox.showerror("Claude Code", f"창을 열지 못했습니다.\n{e}", parent=self)
             return
@@ -106,7 +84,6 @@ class SettingsView(ttk.Frame):
     def _build_env(self):
         frm = ttk.LabelFrame(self, text=" 환경 점검 ", padding=10)
         frm.pack(fill="x")
-        from .environment import CHECKS
         for i, (name, _) in enumerate(CHECKS):
             ttk.Label(frm, text=name, width=LABEL_WIDTH).grid(row=i, column=0, sticky="w", pady=2)
             mark = ttk.Label(frm, text="…", width=8)
@@ -148,7 +125,7 @@ class SettingsView(ttk.Frame):
     # ------------------------------------------------ 탭을 열 때
     def on_show(self):
         """설정 탭이 보일 때마다 저장된 값을 다시 읽고 환경을 점검"""
-        for key, var in self.path_vars.items():
-            var.set(get_setting(key))
-        self.mode_var.set({v: k for k, v in READ_MODES.items()}.get(get_setting("read_mode"), "로컬 (무료)"))
+        self.save_dir_var.set(get_setting("save_dir"))
+        for panel in self.panels:
+            panel.on_show()
         self.check_env()

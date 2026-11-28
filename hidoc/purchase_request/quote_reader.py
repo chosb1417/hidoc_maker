@@ -10,17 +10,16 @@ read_quote(path, mode, api_key) 로 호출.
 
 import base64
 import datetime as dt
-import glob
 import io
 import json
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
 from .money import split_amount
+from .. import claude_code
 from ..settings import get_setting
 
 # 읽기 방식: 화면 표시 -> read_quote 의 mode (설정 read_mode 에는 오른쪽 값이 저장됨)
@@ -80,15 +79,7 @@ CLAUDE_SCHEMA = {
 }
 # Claude Code 의 Read 도구가 그대로 읽는 형식. 나머지(bmp, tif)는 png 로 바꿔서 넘김
 CLAUDE_CODE_EXTS = {".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp"}
-CLAUDE_CODE_TIMEOUT = 300  # 초
-# PATH 에 claude 가 없을 때 찾아볼 곳: 공식 설치 위치(방금 설치해 PATH 가 아직 안 바뀐 경우), VS Code 확장
-CLAUDE_CODE_NATIVE = Path.home() / ".local" / "bin" / "claude.exe"
-# npm 설치(claude.cmd)일 때 그 옆에서 찾을 실제 실행 파일
-CLAUDE_CODE_NPM_EXE = Path("node_modules") / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"
-CLAUDE_CODE_GLOB = str(Path.home() / ".vscode" / "extensions" / "anthropic.claude-code-*" / "resources"
-                       / "native-binary" / "claude.exe")
-# Anthropic 공식 설치 명령 (code.claude.com/docs/en/setup). 관리자 권한 불필요
-CLAUDE_CODE_INSTALL = "irm https://claude.ai/install.ps1 | iex"
+CLAUDE_CODE_TIMEOUT = claude_code.DEFAULT_TIMEOUT
 
 
 class QuoteReadError(Exception):
@@ -429,66 +420,8 @@ def _from_claude(data):
 
 
 # ---------------------------------------------------------------- Claude Code (구독)
-def find_claude_code():
-    """claude 실행 파일 경로. PATH 에 없으면 VS Code 확장 안에서 가장 최근 것. 없으면 None"""
-    found = shutil.which("claude")
-    if found and Path(found).suffix.lower() in (".cmd", ".bat"):
-        # npm 설치의 claude.cmd 는 cmd.exe 를 거쳐 실행돼 줄바꿈이 든 인자(프롬프트)에서 뒤 옵션이 잘림
-        # (--output-format json 등이 빠져 일반 글로 답함) -> 안에 있는 claude.exe 를 직접 씀
-        npm_exe = Path(found).parent / CLAUDE_CODE_NPM_EXE
-        found = str(npm_exe) if npm_exe.is_file() else None
-    if found:
-        return found
-    if CLAUDE_CODE_NATIVE.is_file():
-        return str(CLAUDE_CODE_NATIVE)
-    candidates = glob.glob(CLAUDE_CODE_GLOB)
-    return max(candidates, key=os.path.getmtime) if candidates else None
-
-
-def _run_claude_code(args, cwd=None, timeout=CLAUDE_CODE_TIMEOUT):
-    # API 키 환경변수가 있으면 구독 대신 API 요금으로 결제되므로 빼고 실행
-    env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
-    return subprocess.run(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout,
-                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # 검은 창이 뜨지 않게
-
-
-def start_claude_code_install():
-    """공식 설치 명령을 새 PowerShell 창에서 실행. 창이 닫히면 끝나는 Popen 을 돌려줌"""
-    script = ("Write-Host 'Claude Code를 설치합니다. 1~2분 걸리고, 그동안 화면에 진행 표시가 없습니다...'; "
-              f"{CLAUDE_CODE_INSTALL}; "
-              "Write-Host ''; Read-Host '끝났습니다. Enter 키를 누르면 창이 닫히고 다음 단계로 넘어갑니다'")
-    return subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
-                            creationflags=subprocess.CREATE_NEW_CONSOLE)
-
-
-def start_claude_code_login():
-    """Claude 구독 로그인 창(콘솔 + 브라우저)을 띄움. 창이 닫히면 끝나는 Popen 을 돌려줌"""
-    exe = find_claude_code()
-    if not exe:
-        raise QuoteReadError("Claude Code를 찾을 수 없습니다.")
-    env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
-    # 로그인 결과를 볼 수 있도록 끝난 뒤 키를 누를 때까지 창을 남겨 둠
-    # /s: 바깥 따옴표만 벗겨서 경로에 공백이 있어도 그대로 전달
-    return subprocess.Popen(f'cmd /s /c ""{exe}" auth login --claudeai & pause"', env=env,
-                            creationflags=subprocess.CREATE_NEW_CONSOLE)
-
-
-def claude_code_status():
-    """Claude Code 설치·로그인 상태. {"exe": 경로 또는 None, "loggedIn", "authMethod", "subscriptionType", "email", ...}
-    입력창(견적서 읽기 전)과 설정 탭(환경 점검)에서 함께 씀. 1초 안팎 걸림"""
-    exe = find_claude_code()
-    if not exe:
-        return {"exe": None, "loggedIn": False}
-    try:
-        status = json.loads(_run_claude_code([exe, "auth", "status"], timeout=30).stdout or "{}")
-    except (ValueError, OSError, subprocess.TimeoutExpired):
-        status = {}
-    return {"loggedIn": False, **status, "exe": exe}
-
-
 def _read_claude_code(path: Path):
-    status = claude_code_status()
+    status = claude_code.status()
     exe = status["exe"]
     if not exe:
         raise ClaudeCodeNotInstalled("이 PC에 Claude Code가 설치되어 있지 않습니다.\n"
@@ -517,7 +450,7 @@ def _read_claude_code(path: Path):
                 "--no-session-persistence", "--strict-mcp-config",
                 "--max-turns", "5", "--effort", "medium"]
         try:
-            result = _run_claude_code(args, cwd=path.parent)
+            result = claude_code.run(args, cwd=path.parent, timeout=CLAUDE_CODE_TIMEOUT)
         except subprocess.TimeoutExpired:
             raise QuoteReadError(f"Claude Code가 {CLAUDE_CODE_TIMEOUT // 60}분 안에 끝나지 않았습니다. 다시 시도하세요.")
 

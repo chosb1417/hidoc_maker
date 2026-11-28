@@ -4,10 +4,10 @@ import ctypes
 import datetime as dt
 import tkinter as tk
 from ctypes import wintypes
-from tkinter import simpledialog, ttk
+from tkinter import filedialog, simpledialog, ttk
 
 from .dates import DATE_FORMAT, parse_date
-from .settings import update_settings
+from .settings import get_setting, update_settings
 
 # Windows 입력기(IME) - 한글을 조합하는 동안의 글자는 입력칸 값에 아직 안 들어가므로 직접 읽음
 _user32 = ctypes.windll.user32
@@ -465,3 +465,28 @@ class CalendarPopup(tk.Toplevel):
             if bg == "white":
                 lbl.bind("<Enter>", lambda _e, w=lbl: w.config(background=CAL_HOVER))
                 lbl.bind("<Leave>", lambda _e, w=lbl: w.config(background="white"))
+
+
+def setting_path_row(frame, row, key, label, desc, label_width):
+    """설정 탭의 폴더 한 줄: [이름] [경로 칸] [찾아보기…] + 아래 회색 설명. 칸을 벗어나거나 Enter, 폴더를 고르면
+    바로 settings.json 에 저장(비우면 기본 폴더로 돌아감). grid 줄 2개(row, row+1)를 씀. 칸의 StringVar 를 돌려줌"""
+    var = tk.StringVar()
+
+    def save(_e=None):
+        update_settings(**{key: var.get().strip()})
+        var.set(get_setting(key))
+
+    def browse():
+        path = filedialog.askdirectory(title="폴더 선택", initialdir=var.get(), parent=frame)
+        if path:
+            var.set(path)
+            save()
+
+    ttk.Label(frame, text=label, width=label_width).grid(row=row, column=0, sticky="w", pady=(4, 0))
+    entry = ttk.Entry(frame, textvariable=var)
+    entry.grid(row=row, column=1, sticky="ew", pady=(4, 0))
+    entry.bind("<FocusOut>", save)
+    entry.bind("<Return>", save)
+    ttk.Button(frame, text="찾아보기…", command=browse).grid(row=row, column=2, padx=(6, 0), pady=(4, 0))
+    ttk.Label(frame, text=desc, foreground="gray").grid(row=row + 1, column=1, sticky="w")
+    return var

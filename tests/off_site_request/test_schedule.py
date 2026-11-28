@@ -6,7 +6,7 @@ from pathlib import Path
 
 from hidoc.off_site_request.schedule import attendees, build_schedule, when_line
 
-REFERENCE = Path(__file__).parent.parent / "hidoc" / "off_site_request" / "templates" / "레퍼런스_일정.txt"
+REFERENCE = Path(__file__).parents[2] / "hidoc" / "off_site_request" / "templates" / "레퍼런스_일정.txt"
 DAY = dt.date(2026, 10, 15)
 
 # 레퍼런스(원본)에 적혀 있는 값

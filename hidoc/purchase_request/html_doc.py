@@ -13,7 +13,8 @@ copy_html(doc, items) 로 호출. 복사할 때마다 프로그램 폴더의 hid
 from html import escape
 from pathlib import Path
 
-from .money import eul_reul, in_unit, payment_lines, split_amount, won_to_korean
+from .money import in_unit, payment_lines, split_amount, won_to_korean
+from ..korean import eul_reul
 from ..html_copy import copy_to_clipboard, fill as _fill, read_template, save_preview
 
 PREVIEW_NAME = "preview.html"  # 프로그램 폴더의 hidoc_output 안 (html_copy.PREVIEW_DIR)

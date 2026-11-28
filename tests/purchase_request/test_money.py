@@ -2,7 +2,8 @@
 
 import unittest
 
-from hidoc.purchase_request.money import eul_reul, split_amount, won_to_korean
+from hidoc.korean import eul_reul
+from hidoc.purchase_request.money import split_amount, won_to_korean
 
 
 class SplitAmountTest(unittest.TestCase):

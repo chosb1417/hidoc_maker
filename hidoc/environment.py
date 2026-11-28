@@ -59,8 +59,8 @@ def check_packages():
 
 
 def check_claude_code():
-    from .purchase_request.quote_reader import claude_code_status
-    status = claude_code_status()
+    from . import claude_code
+    status = claude_code.status()
     if not status["exe"]:
         return False, "설치되어 있지 않음 (Claude Code 읽기 방식을 쓸 때만 필요)"
     if not status.get("loggedIn"):

@@ -1,4 +1,4 @@
-"""저장 폴더 구조, 파일 이름, 붙임 파일 복사
+"""품의서 저장 폴더 구조, 파일 이름, 붙임 파일 복사 (붙임 종류·기업 공통 서류 설정을 씀)
 
 저장경로/hidoc_output/문서 종류/기업명/   (저장 경로를 어디로 고르든 hidoc_output 폴더를 만듦: settings.output_dir.
                                         문서 종류 폴더 이름은 문서마다 정함, 예: 품의서 = purchase_request.OUTPUT_FOLDER)
@@ -13,7 +13,7 @@ import re
 import shutil
 from pathlib import Path
 
-from .settings import get_setting, output_dir
+from ..settings import get_setting, output_dir
 
 
 def attach_types() -> list[str]:

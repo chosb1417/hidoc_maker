@@ -7,7 +7,7 @@ from pathlib import Path
 from hidoc.dates import parse_date, parse_time
 from hidoc.off_site_request.html_doc import build_html, kind_word, when_text
 
-REFERENCE = Path(__file__).parent.parent / "hidoc" / "off_site_request" / "templates" / "레퍼런스.html"
+REFERENCE = Path(__file__).parents[2] / "hidoc" / "off_site_request" / "templates" / "레퍼런스.html"
 
 # 레퍼런스(원본)에 적혀 있는 값
 SAMPLE = {
