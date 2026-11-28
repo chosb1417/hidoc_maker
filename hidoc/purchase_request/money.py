@@ -60,6 +60,13 @@ def payment_lines(payment: str, details: list[str], shop: str = "") -> list[str]
     return lines
 
 
+def attach_lines(attach: list[str]) -> list[str]:
+    """붙임 줄 앞 번호. 둘 이상이면 '1. 견적서 1부.', '2. ...' (2026-11-29 새 양식), 하나면 번호 없이"""
+    if len(attach) < 2:
+        return list(attach)
+    return [f"{i}. {ln}" for i, ln in enumerate(attach, 1)]
+
+
 def title_with_vendor(title: str, vendor: str) -> str:
     """제목 끝에 '(업체명)'을 붙임 (회사 지침 2026-11-16~). 제목에 업체명이 이미 있으면 그대로
     (공백 무시, 영문 대소문자 무시). 예) '제작 세트 구매의 건' + '(주)엠에스산업' → '제작 세트 구매의 건 ((주)엠에스산업)'"""

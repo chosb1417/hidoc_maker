@@ -6,7 +6,7 @@ build_hwp(doc, items, path) 로 호출. 한글이 설치된 PC에서만 동작.
 import win32com.client as win32
 
 from ..korean import eul_reul
-from .money import in_unit, payment_lines, split_amount, won_to_korean
+from .money import attach_lines, in_unit, payment_lines, split_amount, won_to_korean
 
 FONT = "맑은 고딕"
 BASE_PT = 12  # 기본 글자 크기 (16px = 12pt)
@@ -141,6 +141,17 @@ class HwpWriter:
         p.TypeHorz = p.TypeVert = 0  # 선택 영역 안쪽 선
         self.act.Execute("CellBorder", p.HSet)
 
+    def fill(self, rgb):
+        """선택한 셀 배경색"""
+        p = self.ps.HCellBorderFill
+        self.act.GetDefault("CellFill", p.HSet)
+        p.FillAttr.type = self.hwp.BrushType("NullBrush|WinBrush")
+        p.FillAttr.WinBrushFaceColor = self.hwp.RGBColor(*rgb)
+        p.FillAttr.WinBrushHatchColor = self.hwp.RGBColor(0, 0, 0)
+        p.FillAttr.WinBrushFaceStyle = self.hwp.HatchStyle("None")
+        p.FillAttr.WindowsBrush = 1
+        self.act.Execute("CellFill", p.HSet)
+
     def exit_table(self):
         """표 밖으로 나와 문서 끝(표 뒤)으로 이동"""
         self.run("Cancel")
@@ -196,7 +207,7 @@ def build_hwp(doc: dict, items: list[dict], path, pdf_path=None):
 
         w.line(f"1. 견 적 처 : {doc['vendor']}", left_mm=INDENT_MM)
         vat_note = " VAT포함" if doc.get("vat_note") else ""
-        w.line(f"2. 견적금액 : 금{total:,}원(금{won_to_korean(total)}원){vat_note}", left_mm=INDENT_MM)
+        w.line(f"2. 견적금액 : 금{total:,}원 (금{won_to_korean(total)}원){vat_note}", left_mm=INDENT_MM)
         w.line("3. 견적내역", left_mm=INDENT_MM)
         # 표는 가운데. 단위는 표 오른쪽 끝에 맞춤
         w.line(f"(단위 : {doc.get('unit') or '개'}, {money_unit})", size=7, align="right", right_mm=(TEXT_WIDTH_MM - sum(COL_MM)) / 2)
@@ -206,6 +217,14 @@ def build_hwp(doc: dict, items: list[dict], path, pdf_path=None):
         w.table(len(items) + 2, COL_MM, row_mm=7)
         for h in ["NO", "품목", "수량", "단가", "공급가액", "세 액", "합 계", "비고"]:
             w.cell(h, bold=True)
+        # 제목 줄 회색 배경 (하이웍스 양식 rgb(242, 242, 242))
+        w.run("TableUpperCell")
+        w.run("TableColBegin")
+        w.select_cells(len(COL_MM))
+        w.fill((242, 242, 242))
+        w.run("Cancel")
+        w.run("TableLowerCell")
+        w.run("TableColBegin")
         for i, (it, (supply, tax)) in enumerate(zip(items, amounts), 1):
             w.cell(str(i))
             w.cell(it["name"])
@@ -215,13 +234,12 @@ def build_hwp(doc: dict, items: list[dict], path, pdf_path=None):
             w.cell(m(tax), align="right")
             w.cell(m(supply + tax), align="right")
             w.cell(it["note"])
-        # 총계 행: 앞 3칸 병합
-        w.select_cells(3)
+        # 총계 행: NO·품목·수량·단가 4칸 병합 (하이웍스 양식과 같이 단가 합은 넣지 않음)
+        w.select_cells(4)
         w.run("TableMergeCell")
         w.run("Cancel")
         w.cell("총계")
-        sums = [sum(it["price"] for it in items), sum(s for s, _ in amounts),
-                sum(t for _, t in amounts), total]
+        sums = [sum(s for s, _ in amounts), sum(t for _, t in amounts), total]
         for v in sums:
             w.cell(m(v), size=10, bold=True, align="right")
         w.cell("", move=False)
@@ -238,7 +256,7 @@ def build_hwp(doc: dict, items: list[dict], path, pdf_path=None):
             w.line()
 
         # 붙임: 테두리 없는 (붙임 수)x2 표, 첫 줄에만 '붙 임 :'
-        attach = doc["attach"]
+        attach = attach_lines(doc["attach"])  # 둘 이상이면 '1. ', '2. ' 번호
         if attach:
             # 붙임 글자가 1~4번 항목과 같은 위치에서 시작하도록 표 안쪽 여백만큼 덜 들여씀
             w.para("left", left_mm=INDENT_MM - TABLE_TEXT_SHIFT_MM)
