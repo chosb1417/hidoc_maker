@@ -3,7 +3,7 @@
 import unittest
 
 from hidoc.purchase_request.html_doc import _column_widths, build_html
-from hidoc.purchase_request.money import in_unit, payment_lines
+from hidoc.purchase_request.money import in_unit, payment_lines, title_with_vendor
 
 DOC = {"target": "주차 카메라", "title": "주차 카메라 구매의 건", "vendor": "한빛테크(주)", "vat_note": False,
        "attach": ["[견적서]한빛테크(주) 1부."]}
@@ -75,6 +75,18 @@ class HtmlPaymentTest(unittest.TestCase):
         name, note = _column_widths([{**ITEMS[0], "name": "가" * 80, "note": "나" * 80}])
         self.assertGreaterEqual(name, 160)
         self.assertEqual(name + note, 430)
+
+
+class TitleWithVendorTest(unittest.TestCase):
+    """제목 끝에 업체명 자동 (회사 지침 2026-11-16~)"""
+    def test_appends_vendor(self):
+        self.assertEqual(title_with_vendor("제작 세트 구매의 건", "(주)엠에스산업"),
+                         "제작 세트 구매의 건 ((주)엠에스산업)")
+
+    def test_keeps_title_with_vendor(self):  # 직접 넣었으면 두 번 붙이지 않음 (공백·대소문자 무시)
+        self.assertEqual(title_with_vendor("모듈 구매의 건 (Coupang)", "coupang"), "모듈 구매의 건 (Coupang)")
+        self.assertEqual(title_with_vendor("세트 구매의 건 (주)엠에스 산업", "(주)엠에스산업"),
+                         "세트 구매의 건 (주)엠에스 산업")
 
 
 if __name__ == "__main__":

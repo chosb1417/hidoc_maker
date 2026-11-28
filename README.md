@@ -264,6 +264,7 @@ hidoc_maker/
 77. (2026-11-28) 품의서와 출장·외근·교육 신청서를 한 프로그램 안에서 더 나눔(사용자 요청). README를 공통(이 파일)과 문서별 설명서(`hidoc/purchase_request/README.md`, `hidoc/off_site_request/README.md`)로 나눔. 공통 코드가 품의서 코드를 불러오지 않게 함: Claude Code 찾기·설치·로그인·상태 확인을 `quote_reader.py`에서 공통 `hidoc/claude_code.py`로 옮기고, 설정 탭의 견적서 폴더·붙임 파일 폴더·견적서 읽기 방식은 품의서 설정 칸(`purchase_request/settings_panel.py`, `DocumentType.settings_panel`)으로 옮김. 설정 탭은 `파일 경로 (공통)`·`구매 품의서`·`Claude Code`·`환경 점검` 칸 순서. 시험을 `tests/purchase_request/`, `tests/off_site_request/`로 나눔. 시험 59개
 78. (2026-11-28) 폴더 구조 점검 후 정리(사용자 요청, 77번 작업이 끝난 뒤 진행): 품의서에서만 쓰던 `hidoc/storage.py`(붙임 종류·기업 공통 서류 설정, 붙임 복사)를 `hidoc/purchase_request/storage.py`로 옮기고 시험도 `tests/purchase_request/test_storage.py`로 옮김. `money.py`가 다시 내보내던 `eul_reul`을 없애고 `korean.py`에서 바로 가져옴. 884줄이던 품의서 `form.py`를 견적내역 표(`form_items.py`), 붙임 목록(`form_attach.py`), 견적서 불러오기(`form_quote.py`)로 나눔(메서드는 그대로 옮기고 `PurchaseRequestForm`이 이어받음, 화면·동작 변경 없음). 시험 59개
 79. (2026-11-28) 가상환경 사용(사용자 요청, exe 빌드 준비): 패키지를 PC 전체 Python 대신 프로그램 폴더의 `.venv`(Python 3.14)에 설치. `실행.bat`은 `.venv`가 있으면 그 Python으로 실행하고, 없거나 고장 났으면 Tk 9 이상 Python을 찾아(없으면 설치) `.venv`를 만든 뒤 패키지 설치. `.venv/`는 git에서 제외. 이 PC에도 `.venv`를 만들어 패키지 설치, 시험 59개 통과
+80. (2026-11-28) 회사 내부 문서 작성 지침(11/16~) 반영(사용자 요청): 품의서 제목을 필수로 바꿈(구매대상으로 자동 작성하던 것 없앰). 제목 끝에 ` (견적처)`를 자동으로 붙임(`money.title_with_vendor`, 제목에 이미 있으면 그대로). 마지막 붙임의 `끝.` 앞을 두 칸 띄움(`견적서 1부.  끝.`, 하이웍스용은 `&nbsp; `). 회사 주소(`전남광주통합특별시`)는 양식에 이미 반영돼 있어 변경 없음. 시험 61개
 
 ## 다음 할 일
 

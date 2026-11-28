@@ -17,6 +17,7 @@ from pathlib import Path
 from . import OUTPUT_FOLDER
 from .form_attach import AttachListMixin
 from .form_items import UNITS, ItemsTableMixin
+from .money import title_with_vendor
 from .form_quote import QuoteLoadMixin
 from .quote_reader import READ_MODES
 from .storage import attach_types, company_folders, copy_attachments, safe_filename, unique_path
@@ -110,7 +111,7 @@ class PurchaseRequestForm(ItemsTableMixin, AttachListMixin, QuoteLoadMixin, ttk.
         frm.pack(fill="x", padx=10, pady=(10, 5))
         # 한 줄에 두 칸씩 (왼쪽 라벨·칸 = 0·1열, 오른쪽 = 2·3열). 칸을 만드는 순서가 Tab 이동 순서
         fields = [
-            (0, 0, "제목", self.title_var, "비워두면 '구매대상 + 구매의 건'으로 자동 작성"),
+            (0, 0, "제목", self.title_var, "필수. 끝에 (견적처) 자동  예) 제작 세트 구매의 건"),
             (0, 2, "견적처", self.vendor_var, "기업명 (▼ 기존 기업 선택 또는 새로 입력)"),
             (1, 0, "구매대상", self.target_var, "예) G.Eye-Parking H100 Multi 설계 및 3대 제작 선금"),
             (1, 2, "구매처", self.shop_var, "온라인 구매 주소(URL)  (비우면 항목 뺌)"),
@@ -150,7 +151,11 @@ class PurchaseRequestForm(ItemsTableMixin, AttachListMixin, QuoteLoadMixin, ttk.
         """입력 확인 후 (doc, items, attaches). 빠진 값이 있으면 None"""
         target = self.target_var.get().strip()
         vendor = self.vendor_var.get().strip()
+        title = self.title_var.get().strip()
         items = self._item_list()
+        if not title:  # 제목은 직접 입력(필수). 업체명은 끝에 자동으로 붙임 (title_with_vendor)
+            messagebox.showwarning("입력 확인", "제목을 입력하세요.  예) 제작 세트 구매의 건\n(끝에 견적처 이름은 자동으로 붙습니다)")
+            return None
         if not target:
             messagebox.showwarning("입력 확인", "구매대상을 입력하세요.")
             return None
@@ -163,7 +168,7 @@ class PurchaseRequestForm(ItemsTableMixin, AttachListMixin, QuoteLoadMixin, ttk.
         attaches = [self.attaches[iid] for iid in self.attach_tree.get_children()]
         doc = {
             "target": target,
-            "title": self.title_var.get().strip() or f"{target} 구매의 건",
+            "title": title_with_vendor(title, vendor),  # 회사 지침: 제목 끝에 업체명
             "vendor": vendor,
             "payment": self.payment_var.get().strip(),
             "vat_note": self.vat_note_var.get(),

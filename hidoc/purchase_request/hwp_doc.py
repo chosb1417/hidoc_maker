@@ -246,7 +246,7 @@ def build_hwp(doc: dict, items: list[dict], path, pdf_path=None):
             for i, ln in enumerate(attach):
                 last = i == len(attach) - 1
                 w.cell("붙    임 :" if i == 0 else "", size=BASE_PT, align="left")
-                w.cell(ln + (" 끝." if last and not ln.endswith("끝.") else ""), size=BASE_PT, align="left", move=not last)
+                w.cell(ln + ("  끝." if last and not ln.endswith("끝.") else ""), size=BASE_PT, align="left", move=not last)
             w.run("TableColBegin")   # 행의 첫 셀
             w.run("TableColPageUp")  # 열의 맨 위 셀
             w.select_cells(len(attach) * 2)

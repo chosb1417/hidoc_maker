@@ -72,11 +72,12 @@ def build_html(doc: dict, items: list[dict]) -> str:
     items_4 = "\n".join(_fill(line, line=escape(ln)) for ln in
                         payment_lines(doc["payment"], doc["payment_detail"], doc.get("shop", "")))
 
-    attach = list(doc["attach"])
+    # 마지막 붙임 뒤 '끝.'은 두 칸 띄움 (공문서 양식 '견적서 1부.  끝.'). 하이웍스는 공백을 한 칸으로 줄여서 &nbsp; 사용
+    attach = [escape(ln) for ln in doc["attach"]]
     if attach and not attach[-1].endswith("끝."):
-        attach[-1] += " 끝."
+        attach[-1] += "&nbsp; 끝."
     first, nxt = _template("attach_first.html"), _template("attach_next.html")
-    attach_html = "\n".join(_fill(first if i == 0 else nxt, line=escape(ln)) for i, ln in enumerate(attach))
+    attach_html = "\n".join(_fill(first if i == 0 else nxt, line=ln) for i, ln in enumerate(attach))
 
     w_name, w_note = _column_widths(items)
     return _fill(_template("page.html"),

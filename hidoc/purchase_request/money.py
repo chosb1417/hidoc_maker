@@ -58,3 +58,15 @@ def payment_lines(payment: str, details: list[str], shop: str = "") -> list[str]
     if shop:
         lines.append(f"{5 if lines else 4}. 구매처 : {shop}")
     return lines
+
+
+def title_with_vendor(title: str, vendor: str) -> str:
+    """제목 끝에 '(업체명)'을 붙임 (회사 지침 2026-11-16~). 제목에 업체명이 이미 있으면 그대로
+    (공백 무시, 영문 대소문자 무시). 예) '제작 세트 구매의 건' + '(주)엠에스산업' → '제작 세트 구매의 건 ((주)엠에스산업)'"""
+    if not vendor:
+        return title
+    def squash(s):
+        return "".join(s.split()).lower()
+    if squash(vendor) in squash(title):
+        return title
+    return f"{title} ({vendor})"
