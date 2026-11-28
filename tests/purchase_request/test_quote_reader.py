@@ -56,6 +56,14 @@ class ParseRowsTest(unittest.TestCase):
         r = _parse_rows(["품명 단가 수량 금액", "볼트 1,200 10 12,000", "부가세 별도"])
         self.assertEqual((r["items"][0]["qty"], r["items"][0]["price"], r["items"][0]["vat"]), (10, 1200, "별도"))
 
+    def test_vat_note_from_document(self):
+        rows = ["품명 수량 단가 금액", "볼트 10 1,200 12,000"]
+        self.assertTrue(_parse_rows(rows + ["합계 12,000 (VAT 포함)"])["vat_note"])
+        self.assertTrue(_parse_rows(rows + ["부가세 포함 금액"])["vat_note"])
+        self.assertFalse(_parse_rows(rows + ["부가세 별도"])["vat_note"])
+        self.assertFalse(_parse_rows(rows + ["V.A.T 미포함"])["vat_note"])
+        self.assertFalse(_parse_rows(rows)["vat_note"])
+
     def test_warns_when_total_differs(self):
         r = _parse_rows(["품명 수량 단가 금액", "볼트 10 1,200 12,000", "합계 99,000"])
         self.assertTrue(any("합계" in w for w in r["warnings"]))
@@ -82,6 +90,7 @@ class ValidUntilTest(unittest.TestCase):
         data = {"vendor": "(주)한빛테크", "target": "", "items": [], "warnings": []}
         self.assertEqual(_from_claude({**data, "valid_until": "2026-11-30"})["valid_until"], "2026-11-30")
         self.assertEqual(_from_claude({**data, "valid_until": "30일"})["valid_until"], "")
+        self.assertTrue(_from_claude({**data, "valid_until": "", "vat_note": True})["vat_note"])
 
 
 if __name__ == "__main__":

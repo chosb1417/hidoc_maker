@@ -5,7 +5,8 @@ read_quote(path, mode, api_key) 로 호출.
 - "claude": Claude API 가 문서를 직접 읽음. 인터넷과 API 키 필요, 견적서 내용이 Anthropic 으로 전송됨
 - "claude_code": 이 PC에 로그인된 Claude Code(claude -p)가 읽음. 본인 Claude 구독 사용량에서 차감
 결과: {"vendor": str, "target": str, "items": [{name, qty, price, vat, note}], "warnings": [str],
-       "valid_until": 견적 유효일 "YYYY-MM-DD" (못 찾으면 "")}
+       "valid_until": 견적 유효일 "YYYY-MM-DD" (못 찾으면 ""),
+       "vat_note": 견적서에 'VAT포함'·'부가세 포함' 표기가 있으면 True (견적금액 뒤 'VAT포함' 표기 체크에 반영)}
 """
 
 import base64
@@ -35,6 +36,9 @@ UNITS = r"EA|ea|Ea|개|식|대|SET|set|Set|매|본|롤|박스|BOX|box|KG|kg|M|m|
 TOTAL_WORDS = ("합계", "총계", "소계", "공급가액", "부가세", "세액", "총액", "견적금액")  # 공백 뺀 줄 앞부분과 비교
 DATE_PATTERN = r"(\d{4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})"  # 2026.11.30, 2026-11-30, 2026년 11월 30일
 QUOTE_DATE_WORDS = ("견적일", "작성일", "일자", "날짜")  # 견적일이 적힌 줄 (공백 뺀 줄과 비교)
+VAT_WORDS = r"(?:부가세|부가가치세|V\.?A\.?T\.?)"  # 공백 뺀 글자와 비교 (VAT, V.A.T)
+VAT_INCLUDED = re.compile(VAT_WORDS + r"포함", re.I)  # '부가세 미포함'은 '미'가 끼어 있어 해당 안 됨
+VAT_EXCLUDED = re.compile(VAT_WORDS + r"(?:별도|미포함|제외)", re.I)
 
 CLAUDE_MODEL = "claude-opus-5-5"
 CLAUDE_PROMPT = """첨부한 견적서에서 구매 품의서 작성에 필요한 내용을 뽑아 주세요.
@@ -50,7 +54,8 @@ CLAUDE_PROMPT = """첨부한 견적서에서 구매 품의서 작성에 필요�
   적혀 있지 않으면 빈 문자열
 - warnings: 사람이 확인해야 할 점. 할인 줄(items 에 넣지 말고 금액과 함께 적음), 소수 수량,
   흐려서 확실히 읽지 못한 글자, 견적서 합계와 품목 합이 다른 경우 등. 없으면 빈 목록.
-  유효기간이 지났다는 내용은 프로그램이 valid_until 로 따로 알리므로 넣지 않음"""
+  유효기간이 지났다는 내용은 프로그램이 valid_until 로 따로 알리므로 넣지 않음
+- vat_note: 견적서에 "VAT 포함", "부가세 포함" 같은 표기가 있으면 true. "별도"라고 적혀 있거나 표기가 없으면 false"""
 CLAUDE_SCHEMA = {
     "type": "object",
     "properties": {
@@ -73,8 +78,9 @@ CLAUDE_SCHEMA = {
         },
         "warnings": {"type": "array", "items": {"type": "string"}},
         "valid_until": {"type": "string"},
+        "vat_note": {"type": "boolean"},
     },
-    "required": ["vendor", "target", "items", "warnings", "valid_until"],
+    "required": ["vendor", "target", "items", "warnings", "valid_until", "vat_note"],
     "additionalProperties": False,
 }
 # Claude Code 의 Read 도구가 그대로 읽는 형식. 나머지(bmp, tif)는 png 로 바꿔서 넘김
@@ -277,9 +283,9 @@ def _parse_rows(rows):
     start = header + 1 if header is not None else 0
 
     whole = " ".join(compact)
-    if re.search(r"(부가세|부가가치세|VAT|vat)포함", whole):
+    if VAT_INCLUDED.search(whole):
         doc_vat = "포함"
-    elif re.search(r"(부가세|부가가치세|VAT|vat)별도", whole):
+    elif VAT_EXCLUDED.search(whole):
         doc_vat = "별도"
     else:
         doc_vat = None
@@ -317,7 +323,7 @@ def _parse_rows(rows):
     if warning:
         warnings.append(warning)
     return {"vendor": _find_vendor(rows), "target": "", "items": items, "warnings": warnings,
-            "valid_until": valid_until}
+            "valid_until": valid_until, "vat_note": doc_vat == "포함"}
 
 
 def _parse_date(text):
@@ -416,7 +422,8 @@ def _from_claude(data):
               "vat": it["vat"], "note": it["note"].strip()} for it in data["items"]]
     valid = _parse_date(data["valid_until"])
     return {"vendor": _company(data["vendor"]), "target": data["target"].strip(),
-            "items": items, "warnings": data["warnings"], "valid_until": valid.isoformat() if valid else ""}
+            "items": items, "warnings": data["warnings"], "valid_until": valid.isoformat() if valid else "",
+            "vat_note": bool(data.get("vat_note"))}
 
 
 # ---------------------------------------------------------------- Claude Code (구독)

@@ -143,6 +143,7 @@ class QuoteLoadMixin:
             self.vendor_var.set(data["vendor"])
         if data["target"] and not self.target_var.get().strip():
             self.target_var.set(data["target"])
+        self.vat_note_var.set(data.get("vat_note", False))  # 견적서의 'VAT포함' 표기를 견적금액 뒤 표기에 반영
         self._clear_items()
         for it in items:
             self._insert_item(it)
@@ -158,6 +159,8 @@ class QuoteLoadMixin:
                 self._insert_attach({"kind": "견적서", "name": "", "count": 1, "src": path})
 
         note = f"{Path(path).name} 불러옴: 견적처 {data['vendor'] or '(찾지 못함 - 직접 입력)'}, 품목 {len(items)}개"
+        if data.get("vat_note"):
+            note += ", VAT포함 표기"
         if data["valid_until"]:
             note += f", 유효일 {data['valid_until']}"
             if dt.date.fromisoformat(data["valid_until"]) < dt.date.today():
