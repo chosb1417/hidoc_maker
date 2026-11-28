@@ -1,0 +1,11 @@
+일정 :
+{{when}}
+
+장소 :
+{{places}}
+
+목적 :
+{{purposes}}
+
+참석자 :
+{{attendees}}{{external}}

@@ -13,18 +13,21 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 from pathlib import Path
 
-from .money import VAT_MODES, split_amount
+from . import OUTPUT_FOLDER
+from .money import MONEY_UNITS, VAT_MODES, split_amount
 from .quote_reader import READ_MODES
-from .settings import DEFAULT_SAVE_DIR, get_setting, output_dir
-from .storage import (attach_line, attach_types, company_folders, copy_attachments, copy_name, safe_filename,
+from ..settings import DEFAULT_SAVE_DIR, get_setting, output_dir
+from ..storage import (attach_line, attach_types, company_folders, copy_attachments, copy_name, safe_filename,
                       unique_path)
-from .widgets import (FIELD_BORDER, FIELD_FOCUS, TABLE_FONT, add_placeholder, add_suggestions, ask_api_key,
+from ..widgets import (FIELD_BORDER, FIELD_FOCUS, TABLE_FONT, add_placeholder, add_suggestions, ask_api_key,
                       ask_choice, stripe_rows, style_table)
 
 NOTICE_COLOR = "#b45309"  # 주황: 안내·확인할 점
 EDIT_COLS = ["name", "qty", "price", "vat", "note"]  # 견적내역 표에서 입력하는 열 (나머지는 계산값)
 NEW_ROW = "new"  # 견적내역 표 맨 아래 '새 품목' 줄
 NEW_ROW_TEXT = ("＋ 여기를 눌러 새 품목 입력",)
+UNITS = ["개", "식", "대", "EA", "세트", "박스", "권", "건"]  # 수량 단위 목록 (첫 값이 기본값)
+VAT_HELP = {"별도": "별도  (단가 + 10%)", "포함": "포함  (단가에 부가세 포함)", "없음": "없음  (면세)"}  # 세액구분 메뉴 글자
 QUOTE_FILETYPES = [("견적서", "*.pdf *.png *.jpg *.jpeg *.bmp *.tif *.tiff"), ("모든 파일", "*.*")]
 
 
@@ -48,6 +51,8 @@ class PurchaseRequestForm(ttk.Frame):
         self.payment_var = tk.StringVar()  # 비워 두면 품의서에서 4번 지급방식 항목을 뺌
         self.shop_var = tk.StringVar()  # 온라인 구매(쿠팡 등) 주소. 비워 두면 구매처 항목을 뺌
         self.vat_note_var = tk.BooleanVar(value=False)  # 견적금액 뒤 'VAT포함' 표기
+        self.unit_var = tk.StringVar(value=UNITS[0])  # 견적내역 표 위 '(단위 : 개, 원)'의 수량 단위. 목록에 없으면 직접 입력
+        self.money_unit_var = tk.StringVar(value="원")  # 표 안 금액 단위(원·천원·백만원). 견적금액 문장은 항상 원
 
         self._build_actions()  # 맨 아래 버튼 줄을 먼저 붙여야 창이 작아도 가려지지 않음
         self._build_scroller()
@@ -60,7 +65,7 @@ class PurchaseRequestForm(ttk.Frame):
         """설정 탭에서 바꾼 값(저장 경로, 읽기 방식, 붙임 종류)을 반영. 메인 창이 이 화면을 보여 줄 때마다 부름"""
         mode_label = {v: k for k, v in READ_MODES.items()}.get(get_setting("read_mode"), "로컬 (무료)")
         self.read_mode_lbl.config(text=f"읽기 방식: {mode_label}  (설정 탭에서 변경)")
-        self.save_lbl.config(text=f"{output_dir(self._save_dir())}\\기업명\\날짜 폴더에 저장")
+        self.save_lbl.config(text=f"{output_dir(self._save_dir(), OUTPUT_FOLDER)}\\기업명\\날짜 폴더에 저장")
         self.attach_kind_box.config(values=attach_types())
         self._refresh_vendors()
 
@@ -69,8 +74,8 @@ class PurchaseRequestForm(ttk.Frame):
         return get_setting("save_dir").strip() or DEFAULT_SAVE_DIR
 
     def _refresh_vendors(self):
-        """견적처 드롭다운 목록 = 저장 경로\\hidoc_output 안의 기업 폴더"""
-        self.vendor_box.config(values=company_folders(self._save_dir()))
+        """견적처 드롭다운 목록 = 저장 경로\\hidoc_output\\품의서 안의 기업 폴더"""
+        self.vendor_box.config(values=company_folders(self._save_dir(), OUTPUT_FOLDER))
 
     # ------------------------------------------------ 화면 틀
     def _build_actions(self):
@@ -119,68 +124,75 @@ class PurchaseRequestForm(ttk.Frame):
     def _build_info(self):
         frm = ttk.LabelFrame(self.body, text=" 기본 정보 ", padding=8)
         frm.pack(fill="x", padx=10, pady=(10, 5))
-        rows = [
-            ("구매대상", self.target_var, "예) G.Eye-Parking H100 Multi 설계 및 3대 제작 선금"),
-            ("제목", self.title_var, "비워두면 '구매대상 + 구매의 건'으로 자동 작성"),
-            ("견적처", self.vendor_var, "기업명 - ▼ 목록에서 기존 기업을 고르거나 새로 입력"),
-            ("지급방식", self.payment_var, f"예) {get_setting('payment_example')}  (비우면 항목 뺌)"),
-            ("지급 상세", None, None),
-            ("구매처", self.shop_var, "온라인 구매 주소(URL) 예) 쿠팡 장바구니 주소  (비우면 항목 뺌)"),
+        # 한 줄에 두 칸씩 (왼쪽 라벨·칸 = 0·1열, 오른쪽 = 2·3열). 칸을 만드는 순서가 Tab 이동 순서
+        fields = [
+            (0, 0, "제목", self.title_var, "비워두면 '구매대상 + 구매의 건'으로 자동 작성"),
+            (0, 2, "견적처", self.vendor_var, "기업명 (▼ 기존 기업 선택 또는 새로 입력)"),
+            (1, 0, "구매대상", self.target_var, "예) G.Eye-Parking H100 Multi 설계 및 3대 제작 선금"),
+            (1, 2, "구매처", self.shop_var, "온라인 구매 주소(URL)  (비우면 항목 뺌)"),
+            (2, 0, "지급방식", self.payment_var, f"예) {get_setting('payment_example')}  (비우면 항목 뺌)"),
         ]
-        for i, (label, var, hint) in enumerate(rows):
-            ttk.Label(frm, text=label, width=9).grid(row=i, column=0, sticky="nw", pady=2)
-            if var is None:  # 지급방식 상세: 한 줄에 하나
-                # 여러 줄 칸은 ttk 가 아니라서 테두리를 강조선(highlight)으로 한 줄 칸과 같게 그림
-                self.detail_txt = tk.Text(frm, height=3, font=("맑은 고딕", 10), relief="flat", borderwidth=2,
-                                          highlightthickness=1, highlightbackground=FIELD_BORDER,
-                                          highlightcolor=FIELD_FOCUS)
-                self.detail_txt.grid(row=i, column=1, sticky="ew", pady=2)  # 예시 글자 없음 (여러 줄 칸은 겹쳐 그려야 해서)
-                continue
+        for row, col, label, var, hint in fields:
+            # 오른쪽 라벨은 왼쪽 칸과 띄우고, 라벨 글자가 짧아 폭도 좁게
+            ttk.Label(frm, text=label, width=7 if col else 9).grid(row=row, column=col, sticky="w", pady=3,
+                                                                    padx=(20 if col else 0, 0))
             if var is self.vendor_var:
-                # 직접 입력도 되는 드롭다운. 목록은 hidoc_output 안의 기업 폴더 (열 때마다 새로 읽음)
+                # 직접 입력도 되는 드롭다운. 목록은 hidoc_output\품의서 안의 기업 폴더 (열 때마다 새로 읽음)
                 entry = self.vendor_box = ttk.Combobox(frm, textvariable=var, postcommand=self._refresh_vendors,
                                                        style="Wide.TCombobox")  # 화살표 버튼을 넓게
                 # 입력하는 동안에도 같은 글자가 들어간 기존 기업을 칸 아래에 보여 줌
-                add_suggestions(entry, var, lambda: company_folders(self._save_dir()))
+                add_suggestions(entry, var, lambda: company_folders(self._save_dir(), OUTPUT_FOLDER))
             else:
                 entry = ttk.Entry(frm, textvariable=var)
-            entry.grid(row=i, column=1, sticky="ew", pady=2)
+            span = 3 if var is self.payment_var else 1  # 지급방식: 오른쪽 짝이 없어 줄 끝까지
+            entry.grid(row=row, column=col + 1, columnspan=span, sticky="ew", pady=3)
             add_placeholder(entry, hint)
-        frm.columnconfigure(1, weight=1)
+        frm.columnconfigure(1, weight=3)  # 구매대상·제목이 더 길어서 왼쪽 칸을 넓게
+        frm.columnconfigure(3, weight=2)
 
-        row = len(rows)
-        ttk.Label(frm, text="견적서", width=9).grid(row=row, column=0, sticky="w", pady=(6, 2))
-        quote = ttk.Frame(frm)
-        quote.grid(row=row, column=1, sticky="w", pady=(6, 2))
-        self.quote_btn = ttk.Button(quote, text="견적서 불러오기…", command=self.load_quote)
-        self.quote_btn.pack(side="left")
-        self.read_mode_lbl = ttk.Label(quote, foreground="gray")
-        self.read_mode_lbl.pack(side="left", padx=10)
-        # 아래 줄: 읽는 동안은 진행 막대 + 상태(_busy), 끝나면 불러온 결과·확인할 점. 내용이 있을 때만 보임
-        self.note_row = ttk.Frame(frm)
-        self.note_row.grid(row=row + 1, column=1, sticky="w")
-        self.quote_progress = ttk.Progressbar(self.note_row, mode="indeterminate", length=120)
-        self.quote_note = ttk.Label(self.note_row, foreground=NOTICE_COLOR, justify="left", wraplength=860)
-        self.quote_note.pack(side="left")
-        self._set_note("")
+        ttk.Label(frm, text="지급 상세", width=9).grid(row=3, column=0, sticky="nw", pady=(6, 3))  # 칸 첫 줄 높이에 맞춤
+        # 여러 줄 칸은 ttk 가 아니라서 테두리를 강조선(highlight)으로 한 줄 칸과 같게 그림
+        self.detail_txt = tk.Text(frm, height=2, font=("맑은 고딕", 10), relief="flat", borderwidth=2,
+                                  highlightthickness=1, highlightbackground=FIELD_BORDER,
+                                  highlightcolor=FIELD_FOCUS)
+        self.detail_txt.grid(row=3, column=1, columnspan=3, sticky="ew", pady=3)  # 예시 글자 없음 (여러 줄 칸은 겹쳐 그려야 해서)
 
     def _set_note(self, text, color=NOTICE_COLOR):
         self.quote_note.config(text=text, foreground=color)
         if text:
-            self.note_row.grid()
+            self.note_row.pack(fill="x", pady=(0, 6), before=self.tree_frm)
         else:
-            self.note_row.grid_remove()
+            self.note_row.pack_forget()
         self.after_idle(self._fit_body)  # 줄이 생기고 없어지면 스크롤 높이도 바뀜
 
     # ------------------------------------------------ 견적내역
     def _build_items(self):
-        frm = ttk.LabelFrame(self.body, padding=8,
-                             text=" 견적내역  (칸을 누르면 바로 입력 · 세액: 별도 = 단가+10% / 포함 = 단가에 부가세 포함 / 없음 = 면세) ")
+        # 세액구분 설명(별도 = 단가+10% 등)은 세액구분 메뉴 글자에 들어 있음 (VAT_HELP)
+        frm = ttk.LabelFrame(self.body, padding=8, text=" 견적내역  (칸을 누르면 바로 입력) ")
         frm.pack(fill="both", expand=True, padx=10, pady=5)
 
+        # 표 위 도구 줄: 왼쪽은 견적서 불러오기(읽은 품목으로 이 표를 채움), 오른쪽은 표 편집
+        tools = ttk.Frame(frm)
+        tools.pack(fill="x", pady=(0, 6))
+        self.quote_btn = ttk.Button(tools, text="견적서 불러오기…", command=self.load_quote)
+        self.quote_btn.pack(side="left")
+        self.read_mode_lbl = ttk.Label(tools, foreground="gray")
+        self.read_mode_lbl.pack(side="left", padx=10)
+        ttk.Button(tools, text="선택한 줄 삭제", command=self.delete_item).pack(side="right")
+        # Menubutton 은 Windows 테마에서 테두리 없이 보여서, 옆 버튼과 같은 모양의 버튼 아래로 메뉴를 띄움
+        vat_all = ttk.Button(tools, text="세액구분 일괄 변경 ▾")
+        vat_all.config(command=lambda: self._vat_all_menu(self).tk_popup(
+            vat_all.winfo_rootx(), vat_all.winfo_rooty() + vat_all.winfo_height()))
+        vat_all.pack(side="right", padx=(0, 6))
+        # 그 아래 줄: 읽는 동안은 진행 막대 + 상태(_busy), 끝나면 불러온 결과·확인할 점. 내용이 있을 때만 보임
+        self.note_row = ttk.Frame(frm)
+        self.quote_progress = ttk.Progressbar(self.note_row, mode="indeterminate", length=120)
+        self.quote_note = ttk.Label(self.note_row, foreground=NOTICE_COLOR, justify="left", wraplength=860)
+        self.quote_note.pack(side="left")
+
         heads = ["품목", "수량", "단가", "세액구분", "공급가액", "세액", "합계", "비고"]
-        widths = [230, 60, 100, 70, 100, 90, 110, 100]
-        tree_frm = ttk.Frame(frm)
+        widths = [250, 55, 105, 85, 110, 95, 115, 110]
+        tree_frm = self.tree_frm = ttk.Frame(frm)
         tree_frm.pack(fill="both", expand=True)
         self.tree = ttk.Treeview(tree_frm, columns=self.TREE_COLS, show="headings", height=7)
         for c, h, w in zip(self.TREE_COLS, heads, widths):
@@ -202,13 +214,31 @@ class PurchaseRequestForm(ttk.Frame):
         self.edit_cell = None  # (줄, 열)
         self.tree.insert("", "end", iid=NEW_ROW, values=NEW_ROW_TEXT, tags=("new",))
 
+        self.tree.heading("vat", command=self._vat_all_popup)  # 제목 칸 '세액구분'을 눌러도 일괄 변경 메뉴
+
+        # 표 아래: 왼쪽 견적금액 표기, 오른쪽 합계
         sum_row = ttk.Frame(frm)
-        sum_row.pack(fill="x", pady=(6, 0))
-        ttk.Button(sum_row, text="선택한 줄 삭제", command=self.delete_item).pack(side="left")
-        ttk.Checkbutton(sum_row, text="견적금액에 'VAT포함' 표기", variable=self.vat_note_var).pack(side="left", padx=12)
-        self.total_lbl = ttk.Label(sum_row, font=("맑은 고딕", 10, "bold"))
-        self.total_lbl.pack(side="right")
+        sum_row.pack(fill="x", pady=(8, 0))
+        ttk.Checkbutton(sum_row, text="견적금액에 'VAT포함' 표기", variable=self.vat_note_var).pack(side="left")
+        ttk.Label(sum_row, text="단위").pack(side="left", padx=(24, 6))
+        ttk.Combobox(sum_row, textvariable=self.unit_var, values=UNITS, width=5).pack(side="left")
+        ttk.Label(sum_row, text=",").pack(side="left", padx=2)
+        # 금액 단위는 표 숫자를 나누는 값이 정해져 있어야 하므로 목록에서만 고름
+        ttk.Combobox(sum_row, textvariable=self.money_unit_var, values=list(MONEY_UNITS), width=6,
+                     state="readonly").pack(side="left")
+        unit_preview = ttk.Label(sum_row, foreground="gray")
+        unit_preview.pack(side="left", padx=(8, 0))
+
+        def show_unit(*_):
+            unit_preview.config(text=f"→ 표 위에 (단위 : {self.unit_var.get().strip() or UNITS[0]}, "
+                                     f"{self.money_unit_var.get()})")
+        self.unit_var.trace_add("write", show_unit)
+        self.money_unit_var.trace_add("write", show_unit)
+        show_unit()
+        self.total_lbl = ttk.Label(sum_row, font=("맑은 고딕", 11, "bold"))
+        self.total_lbl.pack(side="right", padx=(0, 4))
         self._refresh()
+        self._set_note("")
 
     # ------------------------------------------------ 붙임
     def _build_attach(self):
@@ -431,7 +461,7 @@ class PurchaseRequestForm(ttk.Frame):
         if col == "vat":  # 세 가지 중 고르기: 칸 바로 아래에 메뉴
             menu = tk.Menu(self, tearoff=0)
             for m in VAT_MODES:
-                menu.add_command(label=m, command=lambda m=m: self._vat_chosen(row, m, keyboard))
+                menu.add_command(label=VAT_HELP[m], command=lambda m=m: self._vat_chosen(row, m, keyboard))
             menu.tk_popup(self.tree.winfo_rootx() + x, self.tree.winfo_rooty() + y + h)
             return
         d = self.items.get(row)
@@ -502,6 +532,22 @@ class PurchaseRequestForm(ttk.Frame):
             self._refresh()
             if keyboard:  # Tab·Enter 로 왔으면 다음 칸(비고)으로 이어서
                 self._begin_edit(row, "note", keyboard=True)
+
+    def _vat_all_menu(self, master):
+        menu = tk.Menu(master, tearoff=0)
+        for m in VAT_MODES:
+            menu.add_command(label=f"모두 {VAT_HELP[m]}", command=lambda m=m: self._set_vat_all(m))
+        return menu
+
+    def _vat_all_popup(self):
+        self._vat_all_menu(self).tk_popup(self.winfo_pointerx(), self.winfo_pointery())
+
+    def _set_vat_all(self, mode):
+        """모든 품목의 세액구분을 한 번에 바꿈"""
+        self._end_edit()
+        for d in self.items.values():
+            d["vat"] = mode
+        self._refresh()
 
     def _edit_next(self, step):
         """Tab·Enter: 다음 칸, Shift+Tab: 이전 칸. 줄 끝에서는 다음 줄 품목으로 (마지막이면 새 품목 줄)"""
@@ -722,6 +768,8 @@ class PurchaseRequestForm(ttk.Frame):
             "vendor": vendor,
             "payment": self.payment_var.get().strip(),
             "vat_note": self.vat_note_var.get(),
+            "unit": self.unit_var.get().strip() or UNITS[0],
+            "money_unit": self.money_unit_var.get(),
             "payment_detail": self._lines(self.detail_txt),
             "shop": self.shop_var.get().strip(),
             "attach": [self._attach_values(a)[0] for a in attaches],
@@ -729,43 +777,68 @@ class PurchaseRequestForm(ttk.Frame):
         return doc, items, attaches
 
     def copy_for_web(self):
-        """하이웍스 등 웹 편집기에 붙여넣을 수 있게 정렬을 유지한 HTML로 복사"""
+        """하이웍스 등 웹 편집기에 붙여넣을 수 있게 정렬을 유지한 HTML로 복사.
+        붙임 파일도 한글 생성 때와 같은 폴더에 저장 (붙임 파일이 없으면 폴더를 만들지 않음)"""
         collected = self._collect()
         if not collected:
             return
-        doc, items, _ = collected
+        doc, items, attaches = collected
+        copied, company_dir = [], None
+        if any(a["src"] for a in attaches):
+            saved = self._save_folder(doc["vendor"], attaches)
+            if not saved:
+                return
+            company_dir, folder, date = saved
+            try:
+                copied = self._copy_attaches(attaches, company_dir, folder, date, set())
+            except OSError as e:  # 덮어쓸 파일이 열려 있음 등
+                messagebox.showerror("저장 실패", f"붙임 파일을 저장하지 못했습니다.\n{getattr(e, 'filename', None) or e}")
+                return
         try:
             from .html_doc import copy_html
             copy_html(doc, items)
         except Exception as e:  # 다른 프로그램이 클립보드를 쓰는 중 등
             messagebox.showerror("복사 실패", f"클립보드에 복사하지 못했습니다.\n{e}")
             return
-        messagebox.showinfo("복사 완료", "품의서 내용을 복사했습니다.\n하이웍스 작성 화면에 Ctrl+V로 붙여넣으세요.\n"
-                            "서식이 틀어지면 편집기의 HTML(소스) 모드에 붙여넣으세요.")
+        msg = ("품의서 내용을 복사했습니다.\n하이웍스 작성 화면에 Ctrl+V로 붙여넣으세요.\n"
+               "서식이 틀어지면 편집기의 HTML(소스) 모드에 붙여넣으세요.")
+        if copied:
+            msg += f"\n\n붙임 파일 저장 ({company_dir.name} 폴더 기준):\n" + "\n".join(copied)
+        messagebox.showinfo("복사 완료", msg)
+
+    def _save_folder(self, vendor, attaches):
+        """붙임 원본이 모두 있는지 확인하고 저장 폴더(hidoc_output\\품의서\\기업명\\날짜)를 만듦.
+        (기업 폴더, 날짜 폴더, 날짜) 를 돌려주고, 문제가 있으면 알리고 None"""
+        missing = [a["src"] for a in attaches if a["src"] and not Path(a["src"]).is_file()]
+        if missing:
+            messagebox.showerror("붙임 파일 없음", "다음 파일을 찾을 수 없습니다.\n" + "\n".join(missing))
+            return None
+        date = f"{dt.date.today():%y%m%d}"
+        company_dir = output_dir(self._save_dir(), OUTPUT_FOLDER) / safe_filename(vendor)  # 저장 경로 안의 hidoc_output\품의서\기업명
+        folder = company_dir / date
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            messagebox.showerror("저장 실패", f"폴더를 만들 수 없습니다.\n{folder}\n{e}")
+            return None
+        return company_dir, folder, date
+
+    def _copy_attaches(self, attaches, company_dir, folder, date, taken):
+        """붙임 파일을 이름을 바꿔 저장 폴더에 복사 (같은 이름이 있으면 덮어씀, storage.copy_attachments)"""
+        return copy_attachments([(a["kind"], self._attach_name(a), a["src"], self._as_is(a)) for a in attaches],
+                                company_dir, folder, date, taken)
 
     def generate(self):
         collected = self._collect()
         if not collected:
             return
         doc, items, attaches = collected
-        vendor = doc["vendor"]
-        missing = [a["src"] for a in attaches if a["src"] and not Path(a["src"]).is_file()]
-        if missing:
-            messagebox.showerror("붙임 파일 없음", "다음 파일을 찾을 수 없습니다.\n" + "\n".join(missing))
+        saved = self._save_folder(doc["vendor"], attaches)
+        if not saved:
             return
-
-        save_dir = Path(self._save_dir())
-        date = f"{dt.date.today():%y%m%d}"
-        company_dir = output_dir(save_dir) / safe_filename(vendor)  # 저장 경로 안의 hidoc_output\기업명
-        folder = company_dir / date
-        try:
-            folder.mkdir(parents=True, exist_ok=True)
-        except OSError as e:
-            messagebox.showerror("저장 실패", f"폴더를 만들 수 없습니다.\n{folder}\n{e}")
-            return
-
+        company_dir, folder, date = saved
         taken = set()
-        path = unique_path(folder / f"[품의서]{safe_filename(vendor)}_{date}.hwp", taken)
+        path = unique_path(folder / f"[품의서]{safe_filename(doc['vendor'])}_{date}.hwp", taken)
 
         self.winfo_toplevel().config(cursor="watch")
         self.update()
@@ -774,8 +847,7 @@ class PurchaseRequestForm(ttk.Frame):
             if not build_hwp(doc, items, path):
                 messagebox.showerror("저장 실패", f"한글 파일을 저장하지 못했습니다.\n{path}")
                 return
-            copied = copy_attachments([(a["kind"], self._attach_name(a), a["src"], self._as_is(a)) for a in attaches],
-                                      company_dir, folder, date, taken)
+            copied = self._copy_attaches(attaches, company_dir, folder, date, taken)
         except PermissionError as e:
             messagebox.showerror("저장 실패", f"파일이 열려 있어 저장할 수 없습니다.\n{e.filename}")
             return
@@ -793,7 +865,7 @@ class PurchaseRequestForm(ttk.Frame):
             os.startfile(folder)
 
     def open_folder(self):
-        folder = output_dir(self._save_dir())
+        folder = output_dir(self._save_dir(), OUTPUT_FOLDER)
         folder.mkdir(parents=True, exist_ok=True)
         os.startfile(folder)
 
@@ -803,6 +875,8 @@ class PurchaseRequestForm(ttk.Frame):
         for var in (self.target_var, self.title_var, self.vendor_var, self.payment_var, self.shop_var):
             var.set("")
         self.vat_note_var.set(False)
+        self.unit_var.set(UNITS[0])
+        self.money_unit_var.set("원")
         self._clear_items()
         self.detail_txt.delete("1.0", "end")
         self._reset_attach()

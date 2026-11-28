@@ -1,8 +1,18 @@
 """금액 계산과 문장 도우미 - 입력창, 한글 문서, 하이웍스용 복사, 견적서 읽기에서 함께 씀"""
 
+from ..korean import eul_reul  # noqa: F401  을/를은 다른 문서도 써서 korean.py 로 옮김 (여기서도 그대로 씀)
+
 VAT_RATE = 0.1
 # 품목별 세액 처리: 별도 = 단가에 10% 추가 / 포함 = 단가에 부가세 포함 / 없음 = 면세
 VAT_MODES = ["별도", "포함", "없음"]
+# 견적내역 표 금액 단위 -> 나누는 수. 표 숫자만 이 단위로 적고 견적금액 문장은 항상 원
+MONEY_UNITS = {"원": 1, "천원": 1_000, "백만원": 1_000_000}
+
+
+def in_unit(won: int, unit: str) -> int:
+    """원 금액을 표 금액 단위로 (반올림). 1,234,567원 -> 천원 1,235"""
+    div = MONEY_UNITS.get(unit, 1)
+    return (won + div // 2) // div
 
 
 def split_amount(qty: int, price: int, mode: str) -> tuple[int, int]:
@@ -50,13 +60,3 @@ def payment_lines(payment: str, details: list[str], shop: str = "") -> list[str]
     if shop:
         lines.append(f"{5 if lines else 4}. 구매처 : {shop}")
     return lines
-
-
-def eul_reul(word: str) -> str:
-    """마지막 글자 받침에 맞는 목적격 조사"""
-    last = word.rstrip()[-1:] or " "
-    if "가" <= last <= "힣":
-        return "을" if (ord(last) - 0xAC00) % 28 else "를"
-    if last.isdigit():
-        return "을" if last in "013678" else "를"
-    return "을(를)"

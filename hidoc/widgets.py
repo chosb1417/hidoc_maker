@@ -1,10 +1,12 @@
 """여러 화면에서 함께 쓰는 입력창 도우미"""
 
 import ctypes
+import datetime as dt
 import tkinter as tk
 from ctypes import wintypes
 from tkinter import simpledialog, ttk
 
+from .dates import DATE_FORMAT, parse_date
 from .settings import update_settings
 
 # Windows 입력기(IME) - 한글을 조합하는 동안의 글자는 입력칸 값에 아직 안 들어가므로 직접 읽음
@@ -178,7 +180,7 @@ def add_placeholder(widget, text):
 
 
 TABLE_FONT = ("맑은 고딕", 11)  # 견적내역·붙임 표 글자 (제목 줄은 굵게)
-TABLE_STRIPE = "#e9ebee"  # 표 줄무늬 (회색, 흰색과 번갈아)
+TABLE_STRIPE = "#f3f4f6"  # 표 줄무늬 (회색, 흰색과 번갈아)
 TABLE_LINE = "#c9cdd3"  # 표 세로 칸선 (옅은 회색)
 TABLE_HEADING = "#dfe2e6"  # 표 제목 줄 배경
 TABLE_HEADING_HOVER = "#d1d5db"  # 제목 칸에 마우스를 올렸을 때
@@ -361,3 +363,105 @@ def ask_choice(parent, title, message, buttons, icon="warning"):
     win.grab_set()
     win.wait_window()
     return choice.get("value")
+
+
+# ---------------------------------------------------------------- 날짜 칸 + 달력
+CAL_SUNDAY, CAL_SATURDAY = "#dc2626", "#2563eb"  # 일요일 빨강, 토요일 파랑
+CAL_TODAY = "#fde68a"  # 오늘 (옅은 노랑)
+CAL_HOVER = "#e5e7eb"
+CAL_WEEKDAYS = "일월화수목금토"
+
+
+def date_field(master, var, hint="", width=12):
+    """날짜 입력칸. 칸을 누르면(또는 칸에서 Alt+↓) 바로 아래에 달력이 떠서 고르면 'YYYY.MM.DD' 로 들어감.
+    Tab 으로 들어와 직접 입력해도 됨. 돌려준 칸을 부르는 쪽에서 pack/grid"""
+    entry = ttk.Entry(master, textvariable=var, width=width)
+    add_placeholder(entry, hint)
+
+    def open_calendar(_e=None):
+        if not (getattr(entry, "calendar", None) and entry.calendar.winfo_exists()):  # 이미 열려 있으면 그대로
+            entry.calendar = CalendarPopup(entry, var)
+        return "break"
+
+    entry.bind("<ButtonRelease-1>", lambda _e: entry.after_idle(open_calendar))  # 칸에 커서가 들어간 뒤 띄움
+    entry.bind("<Alt-Down>", open_calendar)
+    return entry
+
+
+class CalendarPopup(tk.Toplevel):
+    """입력칸 바로 아래에 뜨는 한 달 달력. 날짜를 누르면 칸에 넣고 닫힘.
+    ◀ ▶ 로 달 이동, 오늘 버튼, Esc 나 달력 바깥을 누르면 그냥 닫힘"""
+
+    def __init__(self, entry, var):
+        super().__init__(entry)
+        self.var = var
+        self.today = dt.date.today()
+        self.chosen = parse_date(var.get())
+        shown = self.chosen or self.today
+        self.year, self.month = shown.year, shown.month
+
+        self.overrideredirect(True)  # 제목 줄 없는 작은 창
+        self.configure(background=FIELD_BORDER)
+        body = tk.Frame(self, background="white", padx=6, pady=6)
+        body.pack(padx=1, pady=1)  # 1px 테두리
+        head = tk.Frame(body, background="white")
+        head.pack(fill="x")
+        ttk.Button(head, text="◀", width=3, command=lambda: self._move(-1)).pack(side="left")
+        self.head_lbl = tk.Label(head, background="white", font=("맑은 고딕", 10, "bold"))
+        self.head_lbl.pack(side="left", expand=True)
+        ttk.Button(head, text="▶", width=3, command=lambda: self._move(1)).pack(side="right")
+        self.grid_frm = tk.Frame(body, background="white")
+        self.grid_frm.pack(pady=(6, 4))
+        ttk.Button(body, text=f"오늘 ({self.today:%m.%d})", command=lambda: self._pick(self.today)).pack(fill="x")
+        self._draw()
+
+        self.update_idletasks()
+        x, y = entry.winfo_rootx(), entry.winfo_rooty() + entry.winfo_height() + 2
+        if y + self.winfo_reqheight() > self.winfo_screenheight():  # 화면 아래가 모자라면 칸 위에
+            y = entry.winfo_rooty() - self.winfo_reqheight() - 2
+        self.geometry(f"+{x}+{max(y, 0)}")
+        self.bind("<Escape>", lambda _e: self.destroy())
+        self.bind("<ButtonPress-1>", self._click_outside)
+        self.grab_set()  # 바깥을 누르면 이 창으로 오므로 _click_outside 에서 닫음
+        self.focus_set()
+
+    def _click_outside(self, e):
+        x, y = e.x_root - self.winfo_rootx(), e.y_root - self.winfo_rooty()
+        if not (0 <= x < self.winfo_width() and 0 <= y < self.winfo_height()):
+            self.destroy()
+
+    def _move(self, step):
+        self.month += step
+        self.year += (self.month - 1) // 12
+        self.month = (self.month - 1) % 12 + 1
+        self._draw()
+
+    def _pick(self, day: dt.date):
+        self.var.set(day.strftime(DATE_FORMAT))
+        self.destroy()
+
+    def _draw(self):
+        for w in self.grid_frm.winfo_children():
+            w.destroy()
+        self.head_lbl.config(text=f"{self.year}년 {self.month}월")
+        for col, name in enumerate(CAL_WEEKDAYS):
+            color = CAL_SUNDAY if col == 0 else CAL_SATURDAY if col == 6 else "gray"
+            tk.Label(self.grid_frm, text=name, width=4, background="white", foreground=color).grid(row=0, column=col)
+        first = dt.date(self.year, self.month, 1)
+        start = first - dt.timedelta(days=(first.weekday() + 1) % 7)  # 그 달 1일이 있는 주의 일요일
+        for i in range(42):  # 6주
+            day = start + dt.timedelta(days=i)
+            row, col = divmod(i, 7)
+            other = day.month != self.month
+            color = "#c0c4ca" if other else CAL_SUNDAY if col == 0 else CAL_SATURDAY if col == 6 else "black"
+            if day == self.chosen:
+                bg, fg = FIELD_FOCUS, "white"
+            else:
+                bg, fg = (CAL_TODAY if day == self.today else "white"), color
+            lbl = tk.Label(self.grid_frm, text=str(day.day), width=4, pady=3, background=bg, foreground=fg,
+                           cursor="hand2", font=("맑은 고딕", 10, "bold" if day == self.today else "normal"))
+            lbl.grid(row=row + 1, column=col, padx=1, pady=1)
+            lbl.bind("<Button-1>", lambda _e, d=day: (self._pick(d), "break")[1])  # 닫힌 뒤 바깥 클릭 처리로 안 넘어가게
+            if bg == "white":
+                lbl.bind("<Enter>", lambda _e, w=lbl: w.config(background=CAL_HOVER))
+                lbl.bind("<Leave>", lambda _e, w=lbl: w.config(background="white"))

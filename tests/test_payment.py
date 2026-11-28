@@ -2,8 +2,8 @@
 
 import unittest
 
-from hidoc.html_doc import build_html
-from hidoc.money import payment_lines
+from hidoc.purchase_request.html_doc import _column_widths, build_html
+from hidoc.purchase_request.money import in_unit, payment_lines
 
 DOC = {"target": "주차 카메라", "title": "주차 카메라 구매의 건", "vendor": "한빛테크(주)", "vat_note": False,
        "attach": ["[견적서]한빛테크(주) 1부."]}
@@ -48,6 +48,33 @@ class HtmlPaymentTest(unittest.TestCase):
         html = build_html({**DOC, "payment": "", "payment_detail": []}, ITEMS * 3)
         self.assertNotIn("{{", html)
         self.assertEqual(html.count("카메라</span>"), 3)
+
+    def test_unit(self):
+        """표 위 '단위 : 개, 원'의 수량 단위. 없으면 '개'"""
+        self.assertIn(": 개, 원<", build_html({**DOC, "payment": "", "payment_detail": []}, ITEMS))
+        self.assertIn(": 식, 원<", build_html({**DOC, "payment": "", "payment_detail": [], "unit": "식"}, ITEMS))
+
+    def test_money_unit(self):
+        """천원이면 표 숫자는 천원 단위(반올림), 견적금액 문장은 원 그대로"""
+        items = [{"name": "카메라", "qty": 1, "price": 1_234_567, "vat": "없음", "note": ""}]
+        html = build_html({**DOC, "payment": "", "payment_detail": [], "money_unit": "천원"}, items)
+        self.assertIn(": 개, 천원<", html)
+        self.assertIn(">1,235<", html)
+        self.assertNotIn("1,234,567<", html)
+        self.assertIn("금1,234,567원", html)
+        self.assertEqual(in_unit(1_234_499, "천원"), 1_234)
+        self.assertEqual(in_unit(2_500_000, "백만원"), 3)
+        self.assertEqual(in_unit(45_000, "원"), 45_000)
+
+    def test_column_widths(self):
+        """비고가 짧으면 양식 폭 그대로, 길면 품목 칸에서 덜어 와 넓힘 (두 칸 합은 그대로)"""
+        self.assertEqual(_column_widths(ITEMS), (391, 39))
+        name, note = _column_widths([{**ITEMS[0], "note": "택배비 포함"}])
+        self.assertGreater(note, 39)
+        self.assertEqual(name + note, 430)
+        name, note = _column_widths([{**ITEMS[0], "name": "가" * 80, "note": "나" * 80}])
+        self.assertGreaterEqual(name, 160)
+        self.assertEqual(name + note, 430)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,8 @@
 
 from dataclasses import dataclass
 
-from .purchase_form import PurchaseRequestForm
+from .off_site_request.form import OffSiteRequestForm
+from .purchase_request.form import PurchaseRequestForm
 
 
 @dataclass(frozen=True)
@@ -21,4 +22,7 @@ DOCUMENTS = [
     DocumentType("purchase_request", "구매 품의서",
                  "견적서를 읽어 한글(.hwp) 품의서를 만들고, 붙임 서류를 기업·날짜별 폴더에 정리합니다.",
                  PurchaseRequestForm),
+    DocumentType("off_site_request", "출장 · 외근 · 교육 신청서",
+                 "일시·방문처·용무를 입력해 하이웍스에 붙여넣을 신청서를 복사합니다.",
+                 OffSiteRequestForm),
 ]

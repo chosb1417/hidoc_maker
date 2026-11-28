@@ -39,6 +39,10 @@ class GetSettingTest(TempSettingsTest):
         self.assertEqual(settings.output_dir("D:/구매/hidoc_output"), Path("D:/구매/hidoc_output"))  # 겹치지 않음
         self.assertEqual(settings.output_dir(), settings.ROOT_DIR / "hidoc_output")  # 기본값
 
+    def test_output_dir_with_doc_folder(self):
+        self.assertEqual(settings.output_dir("D:/구매", "품의서"), Path("D:/구매/hidoc_output/품의서"))
+        self.assertEqual(settings.output_dir("D:/구매/hidoc_output", "품의서"), Path("D:/구매/hidoc_output/품의서"))
+
     def test_update_keeps_other_values(self):
         self.write({"read_mode": "claude"})
         settings.update_settings(quote_dir="D:/견적서")
@@ -73,23 +77,46 @@ class StorageUsesSettingsTest(TempSettingsTest):
             copied = storage.copy_attachments([("통장사본", "한빛", str(src), False)], company, folder, "261030", set())
             self.assertEqual(copied, ["[통장사본]한빛_261030.pdf"])
 
+    def test_same_name_is_overwritten(self):
+        """다시 저장하면(하이웍스용 복사·한글 생성을 또 누름) 같은 이름은 덮어쓰고 (2) 를 만들지 않음.
+        한 번에 저장하는 붙임끼리 이름이 겹칠 때만 (2)"""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            company, folder = tmp / "한빛", tmp / "한빛" / "261030"
+            folder.mkdir(parents=True)
+            a, b = tmp / "a.pdf", tmp / "b.pdf"
+            a.write_bytes(b"old")
+            b.write_bytes(b"second")
+            both = [("견적서", "한빛", str(a), False), ("견적서", "한빛", str(b), False)]
+            storage.copy_attachments(both, company, folder, "261030", set())
+            a.write_bytes(b"new")
+            copied = storage.copy_attachments(both, company, folder, "261030", set())
+            self.assertEqual(copied, [str(Path("261030") / "[견적서]한빛_261030.pdf"),
+                                      str(Path("261030") / "[견적서]한빛_261030(2).pdf")])
+            self.assertEqual(sorted(p.name for p in folder.iterdir()), ["[견적서]한빛_261030(2).pdf", "[견적서]한빛_261030.pdf"])
+            self.assertEqual((folder / "[견적서]한빛_261030.pdf").read_bytes(), b"new")  # 덮어씀
+            # 저장 폴더 안의 파일을 그대로 붙임으로 골라도 오류 없이 유지
+            again = storage.copy_attachments([("견적서", "한빛", str(folder / "[견적서]한빛_261030.pdf"), False)],
+                                             company, folder, "261030", set())
+            self.assertEqual(again, [str(Path("261030") / "[견적서]한빛_261030.pdf") + " (같은 파일이 있어 유지)"])
+
 
 class CompanyFoldersTest(unittest.TestCase):
     def test_lists_company_folders_newest_first(self):
         import os, time
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "hidoc_output"
+            root = Path(tmp) / "hidoc_output" / "품의서"
             for name in ("엠에스산업", "한빛테크(주)"):
                 (root / name).mkdir(parents=True)
             (root / "preview.html").write_text("x", encoding="utf-8")  # 파일은 목록에서 뺌
             now = time.time()
             os.utime(root / "엠에스산업", (now, now))
             os.utime(root / "한빛테크(주)", (now - 100, now - 100))
-            self.assertEqual(storage.company_folders(tmp), ["엠에스산업", "한빛테크(주)"])
+            self.assertEqual(storage.company_folders(tmp, "품의서"), ["엠에스산업", "한빛테크(주)"])
 
     def test_missing_folder_is_empty(self):
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(storage.company_folders(tmp), [])
+            self.assertEqual(storage.company_folders(tmp, "품의서"), [])
 
 
 class EnvironmentTest(unittest.TestCase):

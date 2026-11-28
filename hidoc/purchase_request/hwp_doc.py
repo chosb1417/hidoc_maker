@@ -5,7 +5,7 @@ build_hwp(doc, items, path) 로 호출. 한글이 설치된 PC에서만 동작.
 
 import win32com.client as win32
 
-from .money import eul_reul, payment_lines, split_amount, won_to_korean
+from .money import eul_reul, in_unit, payment_lines, split_amount, won_to_korean
 
 FONT = "맑은 고딕"
 BASE_PT = 12  # 기본 글자 크기 (16px = 12pt)
@@ -159,6 +159,10 @@ class HwpWriter:
 def build_hwp(doc: dict, items: list[dict], path, pdf_path=None):
     amounts = [split_amount(it["qty"], it["price"], it["vat"]) for it in items]
     total = sum(s + t for s, t in amounts)
+    money_unit = doc.get("money_unit") or "원"
+
+    def m(won):  # 표 안 금액은 금액 단위(천원 등)로, 견적금액 문장은 원 그대로
+        return f"{in_unit(won, money_unit):,}"
 
     w = HwpWriter()
     try:
@@ -194,7 +198,7 @@ def build_hwp(doc: dict, items: list[dict], path, pdf_path=None):
         w.line(f"2. 견적금액 : 금{total:,}원(금{won_to_korean(total)}원){vat_note}", left_mm=INDENT_MM)
         w.line("3. 견적내역", left_mm=INDENT_MM)
         # 표는 가운데. 단위는 표 오른쪽 끝에 맞춤
-        w.line("(단위 : 개, 원)", size=7, align="right", right_mm=(TEXT_WIDTH_MM - sum(COL_MM)) / 2)
+        w.line(f"(단위 : {doc.get('unit') or '개'}, {money_unit})", size=7, align="right", right_mm=(TEXT_WIDTH_MM - sum(COL_MM)) / 2)
 
         # 견적내역 표
         w.para("center")
@@ -205,10 +209,10 @@ def build_hwp(doc: dict, items: list[dict], path, pdf_path=None):
             w.cell(str(i))
             w.cell(it["name"])
             w.cell(f"{it['qty']:,}")
-            w.cell(f"{it['price']:,}", align="right")
-            w.cell(f"{supply:,}", align="right")
-            w.cell(f"{tax:,}", align="right")
-            w.cell(f"{supply + tax:,}", align="right")
+            w.cell(m(it["price"]), align="right")
+            w.cell(m(supply), align="right")
+            w.cell(m(tax), align="right")
+            w.cell(m(supply + tax), align="right")
             w.cell(it["note"])
         # 총계 행: 앞 3칸 병합
         w.select_cells(3)
@@ -218,7 +222,7 @@ def build_hwp(doc: dict, items: list[dict], path, pdf_path=None):
         sums = [sum(it["price"] for it in items), sum(s for s, _ in amounts),
                 sum(t for _, t in amounts), total]
         for v in sums:
-            w.cell(f"{v:,}", size=10, bold=True, align="right")
+            w.cell(m(v), size=10, bold=True, align="right")
         w.cell("", move=False)
         w.exit_table()
         w.enter()

@@ -15,7 +15,7 @@ INTERVAL = 0.5
 
 
 def snapshot() -> dict:
-    return {p: p.stat().st_mtime for p in WATCH_DIR.glob("*.py")}
+    return {p: p.stat().st_mtime for p in WATCH_DIR.rglob("*.py")}
 
 
 def start():

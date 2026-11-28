@@ -2,7 +2,7 @@
 
 import unittest
 
-from hidoc.quote_reader import _company, _find_valid_until, _find_vendor, _from_claude, _number, _parse_rows
+from hidoc.purchase_request.quote_reader import _company, _find_valid_until, _find_vendor, _from_claude, _number, _parse_rows
 
 
 class NumberTest(unittest.TestCase):

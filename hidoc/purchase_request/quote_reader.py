@@ -21,7 +21,7 @@ import tempfile
 from pathlib import Path
 
 from .money import split_amount
-from .settings import get_setting
+from ..settings import get_setting
 
 # 읽기 방식: 화면 표시 -> read_quote 의 mode (설정 read_mode 에는 오른쪽 값이 저장됨)
 READ_MODES = {"로컬 (무료)": "local", "Claude Code (구독)": "claude_code", "Claude API": "claude"}

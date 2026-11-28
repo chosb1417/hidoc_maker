@@ -31,7 +31,7 @@ def _downloads_dir() -> str:
 
 DEFAULTS = {
     # 설정 탭에 보이는 값
-    "save_dir": str(DEFAULT_SAVE_DIR),  # 출력: 저장 경로. 이 안의 hidoc_output\기업명\… 에 저장
+    "save_dir": str(DEFAULT_SAVE_DIR),  # 출력: 저장 경로. 이 안의 hidoc_output\문서 종류\기업명\… 에 저장
     "quote_dir": _downloads_dir(),  # 입력: 견적서 선택 창 시작 폴더
     "attach_dir": _downloads_dir(),  # 입력: 붙임 파일 선택 창 시작 폴더
     "read_mode": "local",  # 견적서 읽기 방식: local / claude_code / claude
@@ -60,10 +60,12 @@ def update_settings(**values):
     save_settings({**load_settings(), **values})
 
 
-def output_dir(save_dir=None) -> Path:
-    """실제로 저장하는 폴더 = 저장 경로\\hidoc_output. 저장 경로가 이미 hidoc_output 폴더면 겹치지 않게 그대로"""
+def output_dir(save_dir=None, doc_folder: str = "") -> Path:
+    """실제로 저장하는 폴더 = 저장 경로\\hidoc_output\\문서 종류 폴더(doc_folder, 예: 품의서).
+    저장 경로가 이미 hidoc_output 폴더면 겹치지 않게 그대로. doc_folder 를 비우면 hidoc_output 까지"""
     base = Path(save_dir or get_setting("save_dir"))
-    return base if base.name.lower() == OUTPUT_DIR_NAME else base / OUTPUT_DIR_NAME
+    root = base if base.name.lower() == OUTPUT_DIR_NAME else base / OUTPUT_DIR_NAME
+    return root / doc_folder if doc_folder else root
 
 
 def get_setting(key: str):

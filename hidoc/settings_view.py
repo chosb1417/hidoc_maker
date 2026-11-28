@@ -9,7 +9,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 
 from .environment import run_checks
-from .quote_reader import READ_MODES, SHOWN_READ_MODES
+from .purchase_request.quote_reader import READ_MODES, SHOWN_READ_MODES
 from .settings import get_setting, update_settings
 
 LABEL_WIDTH = 22
@@ -18,7 +18,7 @@ WARN_COLOR = "#b45309"  # 주황
 
 # (설정 키, 이름, 설명)
 PATH_SETTINGS = [
-    ("save_dir", "저장 경로 (출력)", "이 폴더 안에 hidoc_output\\기업명\\날짜 폴더를 만들어 품의서와 붙임 파일을 저장"),
+    ("save_dir", "저장 경로 (출력)", "이 폴더 안에 hidoc_output\\문서 종류(품의서 등)\\기업명\\날짜 폴더를 만들어 문서와 붙임 파일을 저장"),
     ("quote_dir", "견적서 폴더 (입력)", "견적서 불러오기 창이 처음 열릴 폴더"),
     ("attach_dir", "붙임 파일 폴더 (입력)", "붙임 파일 선택 창이 처음 열릴 폴더"),
 ]
@@ -87,7 +87,7 @@ class SettingsView(ttk.Frame):
 
     def _run_step(self, starter):
         """Claude Code 설치·로그인 창을 띄우고, 창이 닫히면 환경을 다시 점검"""
-        from . import quote_reader
+        from .purchase_request import quote_reader
         try:
             proc = getattr(quote_reader, starter)()
         except Exception as e:
