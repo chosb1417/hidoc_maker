@@ -1,6 +1,9 @@
 # 생성된 품의서·붙임 (내부 자료)
 hidoc_output/
 
+# 가상환경 (실행.bat이 PC마다 새로 만듦)
+.venv/
+
 # 파이썬 캐시
 __pycache__/
 *.pyc

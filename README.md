@@ -12,14 +12,23 @@
 ## 실행
 
 - `실행.bat`을 더블클릭합니다. 필요한 것이 없으면 먼저 설치한 뒤 입력창이 뜹니다.
-- 또는 이 폴더에서 `python -m hidoc`을 실행합니다.
+- 또는 이 폴더에서 `.venv\Scripts\python -m hidoc`을 실행합니다(가상환경의 Python).
+
+### 가상환경 (`.venv`)
+
+프로그램이 쓰는 패키지는 PC 전체 Python이 아니라 프로그램 폴더의 가상환경 `.venv` 안에만 설치합니다. 다른 파이썬 프로그램과 패키지 버전이 섞이지 않고, 나중에 exe를 빌드할 때도 필요한 패키지만 들어갑니다.
+
+- `실행.bat`이 처음 실행될 때 Python 3.14로 `.venv`를 만들고 `requirements.txt`의 패키지를 설치합니다. `.venv`가 고장 났으면(만든 Python을 지운 경우 등) 지우고 다시 만듭니다.
+- 직접 만들 때: `py -3.14 -m venv .venv` → `.venv\Scripts\python -m pip install -r requirements.txt`
+- 터미널에서 쓸 때는 `.venv\Scripts\activate`(PowerShell은 `.venv\Scripts\Activate.ps1`)로 켜면 `python`이 가상환경 Python이 됩니다. VS Code는 오른쪽 아래 Python 버전을 눌러 `.venv`를 고릅니다.
+- `.venv`는 PC마다 새로 만드는 것이라 git에 올리지 않습니다.
 
 ### 필요한 것
 
 | 항목 | 설치 |
 |---|---|
-| Python 3.14 이상 (Tk 9 포함) | `실행.bat`이 PATH의 `python` → `py -3` → 기본 설치 위치 순서로 Tk 9 이상인 Python을 찾아 씀(`hidoc/check_python.py`). 없으면 winget으로 Python 3.14 설치. Tk 9가 없으면 입력칸 예시 글자 없이 빈 칸으로 보임 |
-| 파이썬 패키지 (`pywin32`, 견적서 읽기용 `pdfplumber`·`winrt`·`anthropic` 등) | 없으면 `실행.bat`이 `requirements.txt`로 자동 설치 |
+| Python 3.14 이상 (Tk 9 포함) | `.venv`를 만들 때 `실행.bat`이 PATH의 `python` → `py -3.14` → `py -3` → 기본 설치 위치 순서로 Tk 9 이상인 Python을 찾아 씀(`hidoc/check_python.py`). 없으면 winget으로 Python 3.14 설치. Tk 9가 없으면 입력칸 예시 글자 없이 빈 칸으로 보임 |
+| 파이썬 패키지 (`pywin32`, 견적서 읽기용 `pdfplumber`·`winrt`·`anthropic` 등) | 없으면 `실행.bat`이 `requirements.txt`로 `.venv` 안에 자동 설치 |
 | 한컴오피스 한글 (2024에서 확인) | 직접 설치. 없으면 안내만 하고 실행되며, 하이웍스 복사만 쓸 수 있음 |
 | Windows 한국어 OCR | 한국어 Windows에는 기본으로 있음. 스캔본 견적서를 로컬 방식으로 읽을 때 필요 |
 | Claude Code + Claude 구독 로그인 | Claude Code 방식으로 견적서를 읽을 때만 필요. 없으면 입력창이 공식 설치(`irm https://claude.ai/install.ps1 \| iex`, 관리자 권한 불필요)와 로그인을 차례로 안내함. PATH의 `claude`, `%USERPROFILE%\.local\bin\claude.exe`, VS Code 확장 순서로 찾음. Pro·Max 이상 유료 구독 필요 |
@@ -32,6 +41,7 @@
 | `hidoc_output/` | 만든 품의서·신청서, 붙임 서류(사업자등록증, 통장사본, 견적서) | 거래처 계좌 등 내부 자료. 계속 쌓이는 결과물 |
 | `settings.json` | 이 PC의 저장 경로, 견적서·붙임 폴더, 읽기 방식, Claude API 키 | PC마다 경로가 다르고, API 키는 비밀번호와 같아서 올리면 안 됨 |
 | `samples/` | 시험용 견적서 | 실제 거래 정보 |
+| `.venv/` | 가상환경(Python과 설치한 패키지) | PC마다 `실행.bat`이 새로 만듦. 크고 PC 경로가 들어 있음 |
 | `__pycache__/`, `*.pyc` | 파이썬이 실행할 때 자동으로 만드는 파일 | 실행하면 다시 생김 |
 | `*.hwp~`, `~$*` | 한글·오피스 임시·백업 파일 | 편집 중에 생기는 임시 파일 |
 
@@ -40,7 +50,7 @@ git에 올라가는 것: 코드, 양식·레퍼런스(`templates/`), README, `do
 ### 다른 컴퓨터에서 받을 때
 
 1. **받기**: 비공개 저장소라 접근 권한이 있는 계정으로 `git clone`.
-2. **`실행.bat` 더블클릭**: Python 3.14와 패키지가 없으면 자동으로 설치합니다. 따로 입력할 것은 없습니다.
+2. **`실행.bat` 더블클릭**: Python 3.14가 없으면 설치하고, 가상환경 `.venv`를 만들어 패키지를 설치합니다. 따로 입력할 것은 없습니다.
 3. **한컴오피스 한글**: 한글 생성을 쓰려면 직접 설치합니다(없어도 하이웍스용 복사는 됨).
 4. **설정 탭에서 다시 입력**: `settings.json`은 넘어가지 않아 처음엔 기본값입니다.
 
@@ -135,7 +145,7 @@ hidoc_maker/
 ## 개발할 때 실시간으로 보기
 
 - **하이웍스용 HTML**: VS Code에서 `hidoc_output/preview.html`(신청서는 `preview_off_site.html`)을 열고 오른쪽 아래 `Go Live`(Live Server)를 누릅니다. 브라우저에 `http://127.0.0.1:5500/hidoc_output/preview.html`이 뜨고, 입력창에서 `하이웍스용 복사`를 누를 때마다 자동으로 새로고침됩니다. 파일이 없으면 먼저 한 번 복사하세요.
-- **입력창**: `python dev_run.py`로 실행하면, `hidoc` 폴더의 `.py` 파일을 저장할 때마다 입력창이 꺼졌다 다시 켜집니다. 끝낼 때는 터미널에서 `Ctrl+C`. 다시 켜지면 입력한 내용은 지워집니다. 추가 설치는 필요 없습니다.
+- **입력창**: `.venv\Scripts\python dev_run.py`로 실행하면, `hidoc` 폴더의 `.py` 파일을 저장할 때마다 입력창이 꺼졌다 다시 켜집니다. 끝낼 때는 터미널에서 `Ctrl+C`. 다시 켜지면 입력한 내용은 지워집니다. 추가 설치는 필요 없습니다.
 
 ## 바꾸고 싶을 때
 
@@ -253,6 +263,7 @@ hidoc_maker/
 76. (2026-10-30) `하이웍스용 복사`를 누를 때도 붙임 파일을 저장(사용자 지시, 한글 생성과 같은 폴더·이름, 붙임이 없으면 폴더를 만들지 않음). 붙임은 같은 이름이 이미 있으면 덮어씀(사용자 지시, 전에는 `(2)`로 새로 저장), 한 번에 저장하는 붙임끼리 겹칠 때만 `(2)`(`storage.unique_path(overwrite=True)`). 사업자등록증·통장사본의 '내용이 같으면 유지'와 품의서 .hwp 의 `(2)`는 그대로. 저장 폴더 준비·붙임 복사를 `_save_folder`·`_copy_attaches`로 떼어 두 버튼이 같이 씀. 시험 59개
 77. (2026-11-28) 품의서와 출장·외근·교육 신청서를 한 프로그램 안에서 더 나눔(사용자 요청). README를 공통(이 파일)과 문서별 설명서(`hidoc/purchase_request/README.md`, `hidoc/off_site_request/README.md`)로 나눔. 공통 코드가 품의서 코드를 불러오지 않게 함: Claude Code 찾기·설치·로그인·상태 확인을 `quote_reader.py`에서 공통 `hidoc/claude_code.py`로 옮기고, 설정 탭의 견적서 폴더·붙임 파일 폴더·견적서 읽기 방식은 품의서 설정 칸(`purchase_request/settings_panel.py`, `DocumentType.settings_panel`)으로 옮김. 설정 탭은 `파일 경로 (공통)`·`구매 품의서`·`Claude Code`·`환경 점검` 칸 순서. 시험을 `tests/purchase_request/`, `tests/off_site_request/`로 나눔. 시험 59개
 78. (2026-11-28) 폴더 구조 점검 후 정리(사용자 요청, 77번 작업이 끝난 뒤 진행): 품의서에서만 쓰던 `hidoc/storage.py`(붙임 종류·기업 공통 서류 설정, 붙임 복사)를 `hidoc/purchase_request/storage.py`로 옮기고 시험도 `tests/purchase_request/test_storage.py`로 옮김. `money.py`가 다시 내보내던 `eul_reul`을 없애고 `korean.py`에서 바로 가져옴. 884줄이던 품의서 `form.py`를 견적내역 표(`form_items.py`), 붙임 목록(`form_attach.py`), 견적서 불러오기(`form_quote.py`)로 나눔(메서드는 그대로 옮기고 `PurchaseRequestForm`이 이어받음, 화면·동작 변경 없음). 시험 59개
+79. (2026-11-28) 가상환경 사용(사용자 요청, exe 빌드 준비): 패키지를 PC 전체 Python 대신 프로그램 폴더의 `.venv`(Python 3.14)에 설치. `실행.bat`은 `.venv`가 있으면 그 Python으로 실행하고, 없거나 고장 났으면 Tk 9 이상 Python을 찾아(없으면 설치) `.venv`를 만든 뒤 패키지 설치. `.venv/`는 git에서 제외. 이 PC에도 `.venv`를 만들어 패키지 설치, 시험 59개 통과
 
 ## 다음 할 일
 
